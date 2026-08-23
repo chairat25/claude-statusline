@@ -25,6 +25,7 @@ const DEFAULT_ICONS = {
   antigravity: '▲',   // before the Antigravity segment
   agSep:       '│',   // between the Claude and Antigravity segments
   resets:      '⟳',   // compact stand-in for "Resets in"
+  groupSep:    '·',   // between two Antigravity model groups
 };
 
 const DEFAULT_LABELS = {
@@ -132,7 +133,7 @@ const themes = {
       barOk: '', barEmpty: '', barWarn: '', barCrit: '', pet: '',
     },
     labels: { session: '5h', weekly: '7d', agSession: '5h', agWeekly: 'wk' },
-    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|', resets: '>' },
+    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|', resets: '>', groupSep: '+' },
     animation: DEFAULT_ANIM,
     staleIndicator: '~',
     warnThreshold: 80,

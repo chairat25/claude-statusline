@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { shortenGroupName, normalizeQuota, worstFor } from './antigravity.mjs';
+import { shortenGroupName, normalizeQuota, worstFor, groupsFor } from './antigravity.mjs';
 import { parseLanguageServers, parseListenPorts } from './antigravity-discovery.mjs';
 import { formatTimeUntil, visibleLength, buildBar, padPct } from './format.mjs';
 import { loadTheme, listThemes } from './themes.mjs';
@@ -135,6 +135,25 @@ test('clamps a remainingFraction outside 0..1 into a valid percentage', () => {
   });
   assert.equal(entries.find(e => e.bucketId === 'over').usedPct, 0);
   assert.equal(entries.find(e => e.bucketId === 'under').usedPct, 100);
+});
+
+// ── groupsFor ─────────────────────────────────────────────────────────────
+
+test('returns every group in a window', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  assert.deepEqual(groupsFor(entries, '5h').map(e => e.group), ['Gemini', 'Claude+GPT']);
+});
+
+test('lists groups in the same order for both windows so columns line up', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  assert.deepEqual(
+    groupsFor(entries, '5h').map(e => e.group),
+    groupsFor(entries, 'weekly').map(e => e.group),
+  );
+});
+
+test('returns an empty list for an unknown window', () => {
+  assert.deepEqual(groupsFor(normalizeQuota(SAMPLE_RESPONSE), '30d'), []);
 });
 
 // ── worstFor ──────────────────────────────────────────────────────────────
@@ -299,6 +318,7 @@ test('every built-in theme exposes the compact density glyphs and labels', () =>
     const theme = loadTheme(name);
     assert.ok(theme.icons.agSep, `${name} is missing icons.agSep`);
     assert.ok(theme.icons.resets, `${name} is missing icons.resets`);
+    assert.ok(theme.icons.groupSep, `${name} is missing icons.groupSep`);
     assert.ok(theme.labels.agSessionShort, `${name} is missing labels.agSessionShort`);
     assert.ok(theme.labels.agWeeklyShort, `${name} is missing labels.agWeeklyShort`);
   }

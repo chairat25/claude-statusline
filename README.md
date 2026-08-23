@@ -174,9 +174,11 @@ claude-usage daemon stop     # หยุด daemon
 
 ```
 ✦ Claude Sonnet 4.6  ▆▆░░░░  28%  50k/200k  (=^.^=)ﾉ
-⏱ ▆▆░░░░  28% ⟳3h57m │ ▲ 5h Claude+GPT ▆▆▆▆▆░  87% ⟳2h59m
-📅 ░░░░░░   9% ⟳2d23h │ ▲ wk Gemini     ▆▆░░░░  28% ⟳3d23h
+⏱ ▆▆░░░░  28% ⟳ 3h57m │ ▲ 5h Gemini ▆░░░░░  12% ⟳ 4h59m · Claude+GPT ▆▆▆▆▆░  87% ⟳ 4h59m
+📅 ░░░░░░   9% ⟳ 2d23h │ ▲ wk Gemini ▆▆░░░░  28% ⟳ 2d7h  · Claude+GPT ░░░░░░   4% ⟳ 6d23h
 ```
+
+ถ้า terminal แคบเกิน statusline จะค่อยๆ ลดรายละเอียดทีละขั้นแทนที่จะปล่อยให้ตกบรรทัด: ตัดเวลา reset ก่อน → เหลือ group ที่ใกล้เต็มสุด group เดียว → ตัด segment ทิ้งทั้งหมด (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
 
 ### Density
 
@@ -327,7 +329,9 @@ Antigravity จัด model ทั้งหมดเป็น **2 กลุ่�
 | `Gemini` | Gemini Flash, Gemini Pro | 5h + weekly |
 | `Claude+GPT` | Claude Opus, Claude Sonnet, GPT-OSS | 5h + weekly |
 
-แต่ละบรรทัดแสดง **กลุ่มที่ใกล้เต็มที่สุด** ของหน้าต่างนั้น เพราะเป็นกลุ่มที่จะตันก่อน
+แต่ละบรรทัดแสดงทั้ง 2 กลุ่มของหน้าต่างนั้น เรียงลำดับเหมือนกันทุกบรรทัดเพื่อให้คอลัมน์ตรงกัน
+
+> **หมายเหตุ:** language server มี endpoint `GetAvailableModels` ที่ให้ quota ราย model (28 ตัว) แต่ใช้ไม่ได้จริง — ค่าเป็น 0% เกือบตลอดเพราะเป็นคนละ limit กับ group bucket, reset พร้อมกันหมด, และมีทั้ง placeholder (`MODEL_PLACEHOLDER_*`) และรายการซ้ำปนมา จึงไม่ได้เอามาใช้
 
 ### ข้อมูลมาจากไหน
 

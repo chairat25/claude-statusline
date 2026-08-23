@@ -61,10 +61,18 @@ export function normalizeQuota(raw) {
   return entries;
 }
 
-// The group closest to running out is the one worth showing — it is the one
-// that will block work first.
+// Every group in a window, in the order the API returned them. Both windows
+// list their groups in the same order, so the two rendered rows line up
+// column-for-column without any extra padding.
+export function groupsFor(entries, window) {
+  return entries.filter(e => e.window === window);
+}
+
+// The group closest to running out — it is the one that will block work
+// first, so it is what survives when the terminal is too narrow for all of
+// them.
 export function worstFor(entries, window) {
-  const inWindow = entries.filter(e => e.window === window);
+  const inWindow = groupsFor(entries, window);
   if (inWindow.length === 0) return null;
   return inWindow.reduce((worst, e) => (e.usedPct > worst.usedPct ? e : worst));
 }

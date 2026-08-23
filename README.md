@@ -3,10 +3,9 @@
 Claude Code usage tracker — แสดง usage, reset time, และ cat animation ใน statusline และ terminal
 
 ```
-✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  (=^.^=)ﾉ
-   CLAUDE              │ ANTIGRAVITY                         │ CODEX
-5h ━━────  28% ⟳ 3h57m │ Gem ━───── 12% · C+GPT ━━━━━─  87%  │ ──────   4% ⟳ 4h12m
-wk ──────   9% ⟳ 2d23h │ Gem ━━──── 28% · C+GPT ──────   4%  │ ━───── 11% ⟳ 3d8h
+✦ Claude Sonnet 4.6  ━━────  28%  50k/200k   🦖
+5h CLAUDE ━━────  28% ⟳ 3h57m │ ANTIGRAVITY Gem ━───── 12% · C+GPT ━━━━━─ 87% │ CODEX ──────  4% ⟳ 4h12m
+wk        ──────   9% ⟳ 2d23h │             Gem ━━──── 28% · C+GPT ──────  4% │       ━───── 11% ⟳ 3d8h
 ```
 
 รวม quota ของ Claude Code, Antigravity และ Codex ไว้ในที่เดียว — column ละ provider
@@ -165,19 +164,18 @@ claude-usage daemon stop     # หยุด daemon
 หลังติดตั้ง `install.mjs` แล้ว statusline จะแสดงอัตโนมัติใน Claude Code:
 
 ```
-✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  (=^.^=)ﾉ
-   CLAUDE              │ ANTIGRAVITY                         │ CODEX
-5h ━━────  28% ⟳ 3h57m │ Gem ━───── 12% · C+GPT ━━━━━─  87%  │ ──────   4% ⟳ 4h12m
-wk ──────   9% ⟳ 2d23h │ Gem ━━──── 28% · C+GPT ──────   4%  │ ━───── 11% ⟳ 3d8h
+✦ Claude Sonnet 4.6  ━━────  28%  50k/200k   🦖
+5h CLAUDE ━━────  28% ⟳ 3h57m │ ANTIGRAVITY Gem ━───── 12% · C+GPT ━━━━━─ 87% │ CODEX ──────  4% ⟳ 4h12m
+wk        ──────   9% ⟳ 2d23h │             Gem ━━──── 28% · C+GPT ──────  4% │       ━───── 11% ⟳ 3d8h
 ```
 
-หนึ่ง column = หนึ่ง provider, หนึ่งแถว = หนึ่งช่วงเวลา (5h / weekly) column ไหนไม่มีข้อมูลจะถูกตัดออกทั้ง column ส่วนช่วงเวลาที่ provider นั้นไม่ได้รายงานจะขึ้น `—`
+หนึ่ง column = หนึ่ง provider, หนึ่งแถว = หนึ่งช่วงเวลา (5h / weekly) ชื่อ provider คร่อมสองแถว — เขียนไว้แถวบน เว้นว่างแถวล่าง column ไหนไม่มีข้อมูลจะถูกตัดออกทั้ง column ส่วนช่วงเวลาที่ provider นั้นไม่ได้รายงานจะขึ้น `—`
 
 ถ้า terminal แคบเกิน statusline จะค่อยๆ ลดรายละเอียดทีละขั้นแทนที่จะปล่อยให้ตกบรรทัด: ตัดเวลา reset ของ Codex → ของ Claude → เหลือ Antigravity group ที่ใกล้เต็มสุด group เดียว (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
 
 ### Density
 
-ค่าเริ่มต้นคือ `compact` — bar 6 ช่องแบบเส้นบาง, ชื่อ group ย่อ, ไม่แสดงเวลา reset ของ Antigravity ถ้าอยากเห็นครบ (bar 10 ช่อง, ชื่อเต็ม, `Resets in` เต็ม, มีเวลา reset ของทุก column) ตั้งค่า:
+ค่าเริ่มต้นคือ `compact` — 3 บรรทัด, bar 6 ช่องแบบเส้นบาง, ชื่อ group ย่อ, ไม่แสดงเวลา reset ของ Antigravity ถ้าอยากเห็นครบ (4 บรรทัด แยกแถวหัวคอลัมน์, bar 10 ช่อง, ชื่อเต็ม, `Resets in` เต็ม, มีเวลา reset ของทุก column) ตั้งค่า:
 
 ```bash
 export CLAUDE_STATUSINLINE_DENSITY=full

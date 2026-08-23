@@ -224,6 +224,37 @@ function renderTable(columns) {
   return [header, ...rows];
 }
 
+// Same table without a header row: each column names itself on the first row
+// and indents past that name on the second. One line shorter, and the column
+// headings still sit directly above what they label.
+function renderTableInline(columns) {
+  if (columns.length === 0) return [];
+
+  const rowLabels = [T.labels.rowSession ?? '5h', T.labels.rowWeekly ?? 'wk'];
+  const labelWidth = Math.max(...rowLabels.map(l => l.length));
+  const missing = `${T.colors.dim}${T.icons.missing ?? '—'}${R}`;
+
+  const cells = columns.map(col => {
+    const gutter = ' '.repeat(col.header.length + 1);
+    return [
+      `${T.colors.dim}${col.header}${R} ${col.rows[0] || missing}`,
+      `${gutter}${col.rows[1] || missing}`,
+    ];
+  });
+
+  const widths = cells.map(([first, second]) =>
+    Math.max(visibleLength(first), visibleLength(second)));
+
+  return rowLabels.map((label, r) =>
+    `${T.colors.dim}${label.padEnd(labelWidth)}${R} `
+    + cells
+      .map(([first, second], i) => {
+        const cell = r === 0 ? first : second;
+        return i === cells.length - 1 ? cell : pad(cell, widths[i]);
+      })
+      .join(COL_SEP));
+}
+
 // ── Model line ─────────────────────────────────────────────────────────────
 
 function renderModelLine() {
@@ -260,9 +291,12 @@ const variants = COMPACT
       { claudeReset: false, agReset: false, codexReset: false, abbreviate: true, agWorstOnly: true },
     ];
 
+// Compact drops the header row to save a line; full keeps it.
+const layoutTable = COMPACT ? renderTableInline : renderTable;
+
 let table = [];
 for (const variant of variants) {
-  table = renderTable(buildColumns(variant));
+  table = layoutTable(buildColumns(variant));
   if (!COLUMNS || table.every(l => visibleLength(l) <= COLUMNS)) break;
 }
 

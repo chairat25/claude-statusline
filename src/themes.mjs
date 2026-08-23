@@ -10,9 +10,27 @@ const PETS = {
 };
 const SPINNER = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
 
+// A dinosaur pacing a short track. The ASCII pair mirrors, so the sprite
+// visibly turns around at each end; the emoji cannot be flipped, so it just
+// paces.
+const RUNNERS = {
+  dino: {
+    right: ['~\\_o>', '~/_o>'],
+    left:  ['<o_/~', '<o_\\~'],
+  },
+  'dino-emoji': {
+    right: ['\u{1F996}'],
+    left:  ['\u{1F996}'],
+  },
+};
+
 const DEFAULT_ANIM = {
   pet:     PETS,
   spinner: SPINNER,
+  runners: RUNNERS,
+  runnerTrack:        8,   // cells the sprite paces across
+  runnerIdleSpeedMs:  420, // ms per step while idle
+  runnerBusySpeedMs:  140, // ms per step while Claude works
   idleSpeedMs:  1200,  // ms per idle frame (slow blink)
   busySpeedMs:   280,  // ms per busy frame (running cat)
   spinSpeedMs:   120,  // ms per spinner tick

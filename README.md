@@ -190,9 +190,36 @@ export CLAUDE_STATUSINLINE_DENSITY=full
 wk ━─────────   9% | Resets in 2 d 23 hr   │ Gemini ━━━───────  28% | Resets in 2 d 7 hr    · Claude+GPT ─────────   4% ... │ ━─────────  11% | Resets in 3 d 8 hr
 ```
 
-**ขณะ Claude กำลังตอบ** (busy) — spinner หมุน + cat วิ่ง:
+**ขณะ Claude กำลังตอบ** (busy) — spinner หมุน + ไดโนเสาร์วิ่งเร็วขึ้น:
 ```
-⠙ Claude Sonnet 4.6  ━━────  28%  50k/200k  ฅ(=^o^=)
+⠙ Claude Sonnet 4.6  ━━────  28%  50k/200k     ~/_o>
+```
+
+### Mascot
+
+ค่าเริ่มต้นเป็นไดโนเสาร์ ASCII วิ่งไปกลับบนราง 8 ช่อง สลับหัวท้ายตอนถึงปลายราง และหางขยับสลับเฟรม:
+
+```
+~\_o>              ← วิ่งไปทางขวา
+   ~/_o>
+      ~\_o>
+       ~/_o>        ← ถึงปลายราง กลับหัว
+      <o_/~         ← วิ่งกลับทางซ้าย
+   <o_\~
+<o_/~
+```
+
+ความกว้างที่ render คงที่ตลอด ตัวอื่นในบรรทัดจึงไม่ขยับตาม
+
+| ค่า | ผล |
+|-----|-----|
+| `dino` (ค่าเริ่มต้น) | ไดโนเสาร์ ASCII กลับหัวได้ |
+| `dino-emoji` | 🦖 วิ่งไปมา (emoji กลับหัวไม่ได้ เลยแค่เคลื่อนที่) |
+| `cat` | แมวตัวเดิม `(=^.^=)` |
+| `off` | ไม่แสดง |
+
+```bash
+export CLAUDE_STATUSINLINE_PET=dino-emoji
 ```
 
 ---
@@ -287,6 +314,7 @@ claude-statusinline/
 │   ├── format.mjs       ← ANSI bars, time formatting
 │   ├── themes.mjs       ← theme system
 │   ├── state.mjs        ← busy/idle state สำหรับ animation
+│   ├── runner.mjs       ← sprite วิ่งไปกลับบนราง (ไดโนเสาร์)
 │   └── test.mjs         ← unit tests (`npm test`)
 └── hooks/
     ├── pre-tool.mjs     ← set busy=true (PreToolUse hook)

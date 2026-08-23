@@ -6,6 +6,7 @@ import { fetchCodexUsage, windowOf } from './codex.mjs';
 import { buildBar, formatTokens, formatTimeUntil, padPct, ansi, visibleLength } from './format.mjs';
 import { loadTheme } from './themes.mjs';
 import { isBusy, getFrame } from './state.mjs';
+import { renderRunner } from './runner.mjs';
 
 // Claude Code closes the statusline pipe as soon as it has what it needs —
 // writing into it afterwards must not crash the process.
@@ -49,9 +50,27 @@ const busy = isBusy();
 const anim = T.animation;
 const petFrames = busy ? anim.pet.busy : anim.pet.idle;
 const petSpeedMs = busy ? anim.busySpeedMs : anim.idleSpeedMs;
-const pet = getFrame(petFrames, petSpeedMs);
 const spinner = busy ? getFrame(anim.spinner, anim.spinSpeedMs) : T.icons.model;
 const petColor = T.colors.pet ?? T.colors.text;
+
+// A pacing sprite by default; `cat` keeps the original blinking pet and `off`
+// drops the mascot entirely.
+const PET_STYLE = process.env.CLAUDE_STATUSINLINE_PET ?? 'dino';
+
+function renderPet() {
+  if (PET_STYLE === 'off') return '';
+
+  const sprites = anim.runners?.[PET_STYLE];
+  const body = sprites
+    ? renderRunner(
+        anim.runnerTrack,
+        busy ? anim.runnerBusySpeedMs : anim.runnerIdleSpeedMs,
+        sprites,
+      )
+    : getFrame(petFrames, petSpeedMs);
+
+  return body ? `  ${petColor}${body}${R}` : '';
+}
 
 // ── Shared pieces ──────────────────────────────────────────────────────────
 
@@ -219,7 +238,7 @@ function renderModelLine() {
   return `${T.colors.dim}${spinner}${R} ${T.colors.text}${model}${R}${SEP}`
     + `${bar(pct)} ${T.colors.text}${padPct(pct)}%${R}${SEP}`
     + `${T.colors.text}${formatTokens(current)}/${formatTokens(size)}${R}`
-    + `  ${petColor}${pet}${R}`;
+    + renderPet();
 }
 
 // ── Assemble ───────────────────────────────────────────────────────────────

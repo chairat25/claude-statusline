@@ -6,6 +6,7 @@ import { parseLanguageServers, parseListenPorts } from './antigravity-discovery.
 import { findRateLimits, resolveResetIso, normalizeRateLimits, parseTranscript, windowOf } from './codex.mjs';
 import { formatTimeUntil, visibleLength, buildBar, padPct } from './format.mjs';
 import { loadTheme, listThemes } from './themes.mjs';
+import { runnerStep, renderRunner } from './runner.mjs';
 
 // Captured verbatim from a live language server response.
 const SAMPLE_RESPONSE = {
@@ -406,6 +407,81 @@ test('pads percentages to a fixed width so columns line up', () => {
   assert.equal(padPct(0), '  0');
   assert.equal(padPct(28.2), ' 28');
   assert.equal(padPct(100), '100');
+});
+
+// ── runner ────────────────────────────────────────────────────────────────
+
+const SPRITES = { right: ['R1', 'R2'], left: ['L1', 'L2'] };
+
+test('walks the track out and back within one cycle', () => {
+  const positions = [];
+  for (let i = 0; i < 14; i++) positions.push(runnerStep(8, 100, i * 100).pos);
+  assert.deepEqual(positions, [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1]);
+});
+
+test('repeats the same lap on the next cycle', () => {
+  assert.deepEqual(runnerStep(8, 100, 0), runnerStep(8, 100, 14 * 100));
+});
+
+test('turns around once it reaches the far end', () => {
+  assert.equal(runnerStep(8, 100, 7 * 100).goingRight, true);
+  assert.equal(runnerStep(8, 100, 8 * 100).goingRight, false);
+});
+
+test('visits each endpoint once per lap so the turn does not stutter', () => {
+  const atEnd = [];
+  for (let i = 0; i < 14; i++) if (runnerStep(8, 100, i * 100).pos === 7) atEnd.push(i);
+  assert.deepEqual(atEnd, [7]);
+});
+
+test('stays put on a single-cell track', () => {
+  assert.deepEqual(runnerStep(1, 100, 12345), { pos: 0, goingRight: true, step: 0 });
+});
+
+test('renders a constant printable width at every step', () => {
+  const widths = new Set();
+  for (let i = 0; i < 14; i++) widths.add(renderRunner(8, 100, SPRITES, i * 100).length);
+  assert.equal(widths.size, 1);
+});
+
+test('renders the facing that matches the direction of travel', () => {
+  assert.match(renderRunner(8, 100, SPRITES, 2 * 100), /R/);
+  assert.match(renderRunner(8, 100, SPRITES, 9 * 100), /L/);
+});
+
+test('cycles the sprite frames as it moves', () => {
+  assert.notEqual(
+    renderRunner(8, 100, SPRITES, 0).trim(),
+    renderRunner(8, 100, SPRITES, 100).trim(),
+  );
+});
+
+test('renders nothing when the sprite set is empty or missing', () => {
+  assert.equal(renderRunner(8, 100, { right: [], left: [] }, 0), '');
+  assert.equal(renderRunner(8, 100, undefined, 0), '');
+});
+
+test('every built-in theme ships the dinosaur sprite sets', () => {
+  for (const name of listThemes()) {
+    const { animation } = loadTheme(name);
+    assert.ok(animation.runners?.dino?.right?.length, `${name} is missing the dino sprites`);
+    assert.ok(animation.runners?.dino?.left?.length, `${name} is missing the dino sprites`);
+  }
+});
+
+// Reversing the characters is not enough — the ones that point somewhere have
+// to be swapped for their opposite too.
+function mirror(sprite) {
+  const opposite = { '<': '>', '>': '<', '/': '\\', '\\': '/', '(': ')', ')': '(' };
+  return [...sprite].reverse().map(c => opposite[c] ?? c).join('');
+}
+
+test('the ascii dinosaur mirrors so the turn is visible', () => {
+  const { dino } = loadTheme('default').animation.runners;
+  assert.equal(dino.right.length, dino.left.length);
+  dino.right.forEach((sprite, i) => {
+    assert.equal(mirror(sprite), dino.left[i], `frame ${i} should be a mirror image`);
+  });
 });
 
 // ── themes ────────────────────────────────────────────────────────────────

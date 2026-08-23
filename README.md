@@ -165,24 +165,23 @@ claude-usage daemon stop     # หยุด daemon
 หลังติดตั้ง `install.mjs` แล้ว statusline จะแสดงอัตโนมัติใน Claude Code:
 
 ```
-✦ Claude Sonnet 4.6  ▆▆░░░░  28%  50k/200k  (=^.^=)ﾉ
-⏱ ▆▆░░░░  28% ⟳3h57m
-📅 ░░░░░░   9% ⟳2d23h
+✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  ⏱ ━━────  28% ⟳ 3h57m  📅 ──────   9% ⟳ 2d23h  (=^.^=)ﾉ
 ```
 
-ถ้าเปิด Antigravity อยู่ quota ของมันจะต่อท้ายด้านขวาในบรรทัดเดียวกัน:
+ถ้าเปิด Antigravity อยู่ quota ของมันจะเพิ่มมาเป็นบรรทัดที่สอง:
 
 ```
-✦ Claude Sonnet 4.6  ▆▆░░░░  28%  50k/200k  (=^.^=)ﾉ
-⏱ ▆▆░░░░  28% ⟳ 3h57m │ ▲ 5h Gemini ▆░░░░░  12% ⟳ 4h59m · Claude+GPT ▆▆▆▆▆░  87% ⟳ 4h59m
-📅 ░░░░░░   9% ⟳ 2d23h │ ▲ wk Gemini ▆▆░░░░  28% ⟳ 2d7h  · Claude+GPT ░░░░░░   4% ⟳ 6d23h
+✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  ⏱ ━━────  28% ⟳ 3h57m  📅 ──────   9% ⟳ 2d23h  (=^.^=)ﾉ
+▲ 5h Gem ━───── 12% ⟳ 4h59m · C+GPT ━━━━━─ 87% ⟳ 4h59m │ wk Gem ━━──── 28% ⟳ 2d7h · C+GPT ────── 4% ⟳ 6d23h
 ```
 
-ถ้า terminal แคบเกิน statusline จะค่อยๆ ลดรายละเอียดทีละขั้นแทนที่จะปล่อยให้ตกบรรทัด: ตัดเวลา reset ก่อน → เหลือ group ที่ใกล้เต็มสุด group เดียว → ตัด segment ทิ้งทั้งหมด (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
+บรรทัดแรกคือ Claude ทั้งหมด บรรทัดที่สองคือ Antigravity ทั้งหมด
+
+ถ้า terminal แคบเกิน statusline จะค่อยๆ ลดรายละเอียดทีละขั้นแทนที่จะปล่อยให้ตกบรรทัด: ตัดเวลา reset ก่อน → เหลือ group ที่ใกล้เต็มสุด group เดียว → ตัดบรรทัด Antigravity ทิ้ง (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
 
 ### Density
 
-ค่าเริ่มต้นคือ `compact` (~53 ตัวอักษร) ถ้าชอบแบบเดิมที่โปร่งกว่า (~110 ตัวอักษร — มี label `Current`/`Weekly`, ข้อความ `Resets in` เต็ม, bar 10 ช่อง) ตั้งค่า:
+ค่าเริ่มต้นคือ `compact` — 2 บรรทัด, bar 6 ช่องแบบเส้นบาง ถ้าชอบแบบเดิมที่โปร่งกว่า (4 บรรทัด, มี label `Current`/`Weekly`, ข้อความ `Resets in` เต็ม, bar 10 ช่อง) ตั้งค่า:
 
 ```bash
 export CLAUDE_STATUSINLINE_DENSITY=full

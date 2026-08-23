@@ -42,7 +42,9 @@ const DEFAULT_LABELS = {
 const themes = {
   default: {
     name: 'default',
-    bar: { width: 10, fill: '▆', empty: '▆' },
+    // Thin rules rather than blocks — they carry the same information at a
+    // fraction of the visual weight.
+    bar: { width: 10, fill: '━', empty: '─' },
     colors: {
       text: ansi.rgb(220, 220, 220),
       dim: ansi.dim,

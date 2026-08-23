@@ -37,6 +37,17 @@ export function shortenGroupName(displayName) {
     .trim();
 }
 
+// "Gemini" → "Gem", "Claude+GPT" → "C+GPT". Used when both groups and both
+// windows share a single row and the full names no longer fit.
+export function abbreviateGroupName(name) {
+  if (!name) return '';
+  const parts = name.split('+');
+  if (parts.length > 1) {
+    return parts.map(p => (p.length > 3 ? p[0] : p)).join('+');
+  }
+  return name.slice(0, 3);
+}
+
 // Flattens the RPC response into one entry per (group, window) pair.
 // `remainingFraction` counts down from 1, so used% is its complement.
 export function normalizeQuota(raw) {

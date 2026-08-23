@@ -1,0 +1,300 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { shortenGroupName, normalizeQuota, worstFor } from './antigravity.mjs';
+import { parseLanguageServers, parseListenPorts } from './antigravity-discovery.mjs';
+import { formatTimeUntil, visibleLength, buildBar, padPct } from './format.mjs';
+import { loadTheme, listThemes } from './themes.mjs';
+
+// Captured verbatim from a live language server response.
+const SAMPLE_RESPONSE = {
+  response: {
+    groups: [
+      {
+        displayName: 'Gemini Models',
+        description: 'Models within this group: Gemini Flash, Gemini Pro',
+        buckets: [
+          {
+            bucketId: 'gemini-weekly',
+            displayName: 'Weekly Limit Remaining',
+            window: 'weekly',
+            remainingFraction: 0.7179332,
+            resetTime: '2026-08-26T01:10:24Z',
+          },
+          {
+            bucketId: 'gemini-5h',
+            displayName: 'Five Hour Limit Remaining',
+            window: '5h',
+            remainingFraction: 1,
+            resetTime: '2026-08-23T21:06:36Z',
+          },
+        ],
+      },
+      {
+        displayName: 'Claude and GPT models',
+        description: 'Models within this group: Claude Opus, Claude Sonnet, GPT-OSS',
+        buckets: [
+          {
+            bucketId: '3p-weekly',
+            displayName: 'Weekly Limit Remaining',
+            window: 'weekly',
+            remainingFraction: 1,
+            resetTime: '2026-08-30T16:06:36Z',
+          },
+          {
+            bucketId: '3p-5h',
+            displayName: 'Five Hour Limit Remaining',
+            window: '5h',
+            remainingFraction: 1,
+            resetTime: '2026-08-23T21:06:36Z',
+          },
+        ],
+      },
+    ],
+  },
+};
+
+// ── shortenGroupName ──────────────────────────────────────────────────────
+
+test('strips a trailing "Models" from a group name', () => {
+  assert.equal(shortenGroupName('Gemini Models'), 'Gemini');
+});
+
+test('collapses "and" into a plus so the label stays narrow', () => {
+  assert.equal(shortenGroupName('Claude and GPT models'), 'Claude+GPT');
+});
+
+test('returns an empty string for a missing group name', () => {
+  assert.equal(shortenGroupName(undefined), '');
+});
+
+// ── normalizeQuota ────────────────────────────────────────────────────────
+
+test('flattens every group/window pair into one entry each', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  assert.equal(entries.length, 4);
+});
+
+test('converts remainingFraction into percentage used', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  const geminiWeekly = entries.find(e => e.bucketId === 'gemini-weekly');
+  assert.ok(Math.abs(geminiWeekly.usedPct - 28.20668) < 0.001);
+});
+
+test('reports a full bucket as zero percent used', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  const geminiFive = entries.find(e => e.bucketId === 'gemini-5h');
+  assert.equal(geminiFive.usedPct, 0);
+});
+
+test('carries the reset time through unchanged', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  const thirdPartyWeekly = entries.find(e => e.bucketId === '3p-weekly');
+  assert.equal(thirdPartyWeekly.resetIso, '2026-08-30T16:06:36Z');
+});
+
+test('accepts a response that is not wrapped in a response envelope', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE.response);
+  assert.equal(entries.length, 4);
+});
+
+test('returns an empty array for an empty or malformed payload', () => {
+  assert.deepEqual(normalizeQuota(null), []);
+  assert.deepEqual(normalizeQuota({}), []);
+  assert.deepEqual(normalizeQuota({ response: { groups: [] } }), []);
+});
+
+test('skips buckets with no usable remainingFraction', () => {
+  const entries = normalizeQuota({
+    response: {
+      groups: [{
+        displayName: 'Broken',
+        buckets: [
+          { bucketId: 'a', window: '5h' },
+          { bucketId: 'b', window: '5h', remainingFraction: 'nope' },
+          { bucketId: 'c', window: '5h', remainingFraction: 0.5 },
+        ],
+      }],
+    },
+  });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].bucketId, 'c');
+});
+
+test('clamps a remainingFraction outside 0..1 into a valid percentage', () => {
+  const entries = normalizeQuota({
+    response: {
+      groups: [{
+        displayName: 'Odd',
+        buckets: [
+          { bucketId: 'over', window: '5h', remainingFraction: 1.4 },
+          { bucketId: 'under', window: 'weekly', remainingFraction: -0.3 },
+        ],
+      }],
+    },
+  });
+  assert.equal(entries.find(e => e.bucketId === 'over').usedPct, 0);
+  assert.equal(entries.find(e => e.bucketId === 'under').usedPct, 100);
+});
+
+// ── worstFor ──────────────────────────────────────────────────────────────
+
+test('picks the group closest to running out for a window', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  const worst = worstFor(entries, 'weekly');
+  assert.equal(worst.group, 'Gemini');
+});
+
+test('returns null when no bucket matches the window', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  assert.equal(worstFor(entries, '30d'), null);
+});
+
+test('returns null for an empty entry list', () => {
+  assert.equal(worstFor([], '5h'), null);
+});
+
+test('still returns an entry when every group is at zero usage', () => {
+  const entries = normalizeQuota(SAMPLE_RESPONSE);
+  const worst = worstFor(entries, '5h');
+  assert.ok(worst);
+  assert.equal(worst.usedPct, 0);
+});
+
+// ── formatTimeUntil ───────────────────────────────────────────────────────
+
+function isoIn(ms) {
+  return new Date(Date.now() + ms).toISOString();
+}
+
+test('reports minutes when under an hour away', () => {
+  assert.equal(formatTimeUntil(isoIn(9 * 60_000 + 5_000), true), '9 min');
+});
+
+test('reports hours and minutes when under a day away', () => {
+  assert.equal(formatTimeUntil(isoIn((5 * 60 + 9) * 60_000 + 5_000), true), '5 hr 9 min');
+});
+
+test('reports days and hours for a multi-day weekly reset', () => {
+  assert.equal(formatTimeUntil(isoIn((2 * 24 + 9) * 3_600_000 + 5_000), true), '2 d 9 hr');
+});
+
+test('uses compact units when not verbose', () => {
+  assert.equal(formatTimeUntil(isoIn((2 * 24 + 9) * 3_600_000 + 5_000), false), '2d 9h');
+});
+
+test('reports a past reset time as now', () => {
+  assert.equal(formatTimeUntil(isoIn(-60_000), true), 'now');
+});
+
+test('returns an empty string for a missing timestamp', () => {
+  assert.equal(formatTimeUntil(null, true), '');
+});
+
+// ── discovery parsing ─────────────────────────────────────────────────────
+
+const PS_SAMPLE = [
+  '  802 /Applications/Antigravity IDE.app/Contents/Resources/app/extensions/antigravity/bin/language_server_macos_arm --csrf_token 96d24614-c30e --extension_server_port 49161',
+  ' 1418 /Applications/Antigravity IDE.app/Contents/Resources/app/extensions/antigravity/bin/language_server_macos_arm --enable_lsp --csrf_token a5f96d25-61d9 --workspace_id file_x',
+  '54739 /Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --csrf_token bbbb-cccc',
+  '  999 /usr/bin/some_other_process --csrf_token should-be-ignored',
+  ' 1234 /Applications/Antigravity IDE.app/.../language_server_macos_arm --no-token-here',
+].join('\n');
+
+test('finds only language servers that expose a csrf token', () => {
+  const found = parseLanguageServers(PS_SAMPLE);
+  assert.deepEqual(found.map(f => f.pid), ['802', '1418', '54739']);
+});
+
+test('extracts the csrf token for each language server', () => {
+  const found = parseLanguageServers(PS_SAMPLE);
+  assert.equal(found.find(f => f.pid === '1418').csrf, 'a5f96d25-61d9');
+});
+
+test('flags the standalone language server', () => {
+  const found = parseLanguageServers(PS_SAMPLE);
+  assert.equal(found.find(f => f.pid === '54739').standalone, true);
+  assert.equal(found.find(f => f.pid === '802').standalone, false);
+});
+
+test('orders language servers deterministically by pid', () => {
+  const found = parseLanguageServers(PS_SAMPLE);
+  assert.deepEqual(found.map(f => Number(f.pid)), [802, 1418, 54739]);
+});
+
+test('returns an empty list when nothing matches', () => {
+  assert.deepEqual(parseLanguageServers(''), []);
+  assert.deepEqual(parseLanguageServers('1 /usr/bin/node index.js'), []);
+});
+
+const LSOF_SAMPLE = [
+  'COMMAND   PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME',
+  'language_ 802 pond    7u  IPv4 0x56f6aacb0e75e4c6      0t0  TCP 127.0.0.1:49205 (LISTEN)',
+  'language_ 802 pond    8u  IPv4 0xd0fd6b88337d7ba6      0t0  TCP 127.0.0.1:49206 (LISTEN)',
+  'language_ 802 pond    9u  IPv4 0xd0fd6b88337d7ba7      0t0  TCP 127.0.0.1:49205 (LISTEN)',
+].join('\n');
+
+test('extracts distinct loopback listening ports', () => {
+  assert.deepEqual(parseListenPorts(LSOF_SAMPLE), [49205, 49206]);
+});
+
+test('returns an empty list when there are no listening sockets', () => {
+  assert.deepEqual(parseListenPorts(''), []);
+});
+
+// ── rendering helpers ─────────────────────────────────────────────────────
+
+test('measures printable width ignoring ansi colour codes', () => {
+  const coloured = '\x1b[2m▲\x1b[0m Gemini';
+  assert.equal(visibleLength(coloured), 8);
+});
+
+test('builds a bar of the requested width at any percentage', () => {
+  for (const pct of [0, 28.2, 50, 99.6, 100]) {
+    assert.equal(visibleLength(buildBar(pct, 10, '#', '-')), 10);
+  }
+});
+
+test('clamps out-of-range percentages when building a bar', () => {
+  assert.equal(buildBar(-20, 4, '#', '-'), '----');
+  assert.equal(buildBar(140, 4, '#', '-'), '####');
+});
+
+test('pads percentages to a fixed width so columns line up', () => {
+  assert.equal(padPct(0), '  0');
+  assert.equal(padPct(28.2), ' 28');
+  assert.equal(padPct(100), '100');
+});
+
+// ── themes ────────────────────────────────────────────────────────────────
+
+test('every built-in theme exposes the antigravity icon and labels', () => {
+  for (const name of listThemes()) {
+    const theme = loadTheme(name);
+    assert.ok(theme.icons.antigravity, `${name} is missing icons.antigravity`);
+    assert.ok(theme.labels.agSession, `${name} is missing labels.agSession`);
+    assert.ok(theme.labels.agWeekly, `${name} is missing labels.agWeekly`);
+  }
+});
+
+test('a built-in theme keeps its own overrides after merging', () => {
+  const minimal = loadTheme('minimal');
+  assert.equal(minimal.labels.session, '5h');
+  assert.equal(minimal.bar.fill, '█');
+});
+
+test('the plain theme keeps its empty colours rather than inheriting defaults', () => {
+  const plain = loadTheme('plain');
+  assert.equal(plain.colors.text, '');
+  assert.equal(plain.colors.barOk, '');
+});
+
+test('an unknown theme name falls back to the default theme', () => {
+  assert.equal(loadTheme('does-not-exist').name, 'default');
+});
+
+test('the plain theme stays ascii-only, including the new antigravity glyphs', () => {
+  const plain = loadTheme('plain');
+  const glyphs = [...Object.values(plain.icons), plain.bar.fill, plain.bar.empty].join('');
+  assert.match(glyphs, /^[\x20-\x7e]*$/);
+});

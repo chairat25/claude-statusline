@@ -45,13 +45,17 @@ export function formatTimeUntil(isoStr, verbose = false) {
   try {
     const diff = new Date(isoStr) - Date.now();
     if (diff <= 0) return 'now';
-    const h = Math.floor(diff / 3_600_000);
+    const totalHours = Math.floor(diff / 3_600_000);
+    const d = Math.floor(totalHours / 24);
+    const h = totalHours % 24;
     const m = Math.floor((diff % 3_600_000) / 60_000);
     if (verbose) {
-      if (h > 0) return `${h} hr ${m} min`;
+      if (d > 0) return `${d} d ${h} hr`;
+      if (totalHours > 0) return `${totalHours} hr ${m} min`;
       return `${m} min`;
     }
-    if (h > 0) return `${h}h ${m}m`;
+    if (d > 0) return `${d}d ${h}h`;
+    if (totalHours > 0) return `${totalHours}h ${m}m`;
     return `${m}m`;
   } catch {
     return '';
@@ -60,4 +64,10 @@ export function formatTimeUntil(isoStr, verbose = false) {
 
 export function padPct(n) {
   return String(Math.round(n)).padStart(3, ' ');
+}
+
+// Printable width of a rendered line, ignoring ANSI escape sequences.
+export function visibleLength(str) {
+  // eslint-disable-next-line no-control-regex
+  return str.replace(/\x1b\[[0-9;]*m/g, '').length;
 }

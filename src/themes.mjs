@@ -19,9 +19,18 @@ const DEFAULT_ANIM = {
 };
 
 const DEFAULT_ICONS = {
-  model:   '✦',   // before model name
-  session: '⏱',  // before Current
-  weekly:  '📅',  // before Weekly
+  model:       '✦',   // before model name
+  session:     '⏱',  // before Current
+  weekly:      '📅',  // before Weekly
+  antigravity: '▲',   // before the Antigravity segment
+  agSep:       '┊',   // between the Claude and Antigravity segments
+};
+
+const DEFAULT_LABELS = {
+  session:   'Current',
+  weekly:    'Weekly ',
+  agSession: '5h',
+  agWeekly:  'Week',
 };
 
 const themes = {
@@ -38,7 +47,7 @@ const themes = {
       barCrit: ansi.rgb(220, 60, 60),
       pet: ansi.rgb(255, 200, 100),
     },
-    labels: { session: 'Current', weekly: 'Weekly ' },
+    labels: DEFAULT_LABELS,
     icons: DEFAULT_ICONS,
     animation: DEFAULT_ANIM,
     staleIndicator: '~',
@@ -117,8 +126,8 @@ const themes = {
       text: '', dim: '', sep: '',
       barOk: '', barEmpty: '', barWarn: '', barCrit: '', pet: '',
     },
-    labels: { session: '5h', weekly: '7d' },
-    icons: { model: '*', session: '~', weekly: '#' },
+    labels: { session: '5h', weekly: '7d', agSession: '5h', agWeekly: 'wk' },
+    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|' },
     animation: DEFAULT_ANIM,
     staleIndicator: '~',
     warnThreshold: 80,
@@ -138,7 +147,11 @@ export function loadTheme(name) {
     } catch {}
   }
 
-  return themes[name] ?? themes.default;
+  // Built-in themes only override part of the default, so merge rather than
+  // return them directly — otherwise a theme is missing any newly added key.
+  const theme = themes[name];
+  if (!theme) return themes.default;
+  return theme === themes.default ? theme : mergeTheme(themes.default, theme);
 }
 
 export function listThemes() {

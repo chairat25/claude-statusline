@@ -1,9 +1,16 @@
 #!/usr/bin/env node
 import { getOAuthToken } from './auth.mjs';
 import { fetchUsage } from './api.mjs';
-import { buildBar, formatTokens, formatResetTime, formatTimeUntil, padPct, ansi } from './format.mjs';
+import { fetchAntigravityQuota, worstFor } from './antigravity.mjs';
+import { buildBar, formatTokens, formatResetTime, formatTimeUntil, padPct, ansi, visibleLength } from './format.mjs';
 import { loadTheme } from './themes.mjs';
 import { isBusy, getFrame } from './state.mjs';
+
+// Claude Code closes the statusline pipe as soon as it has what it needs —
+// writing into it afterwards must not crash the process.
+process.stdout.on('error', err => {
+  if (err?.code === 'EPIPE') process.exit(0);
+});
 
 // Read Claude Code statusline stdin
 const chunks = [];
@@ -17,6 +24,11 @@ const themeName = process.env.CLAUDE_STATUSINLINE_THEME ?? 'default';
 const T = loadTheme(themeName);
 const R = ansi.reset;
 const SEP = ` ${T.colors.sep}|${R} `;
+const AG_SEP = `  ${T.colors.sep}${T.icons.agSep ?? '┊'}${R}  `;
+
+// Only trim when the terminal width is actually known — guessing produces
+// worse output than a line that wraps.
+const COLUMNS = Number(process.env.COLUMNS) || 0;
 
 // ── Animation state ────────────────────────────────────────────────────────
 const busy = isBusy();
@@ -26,6 +38,12 @@ const petSpeedMs = busy ? anim.busySpeedMs : anim.idleSpeedMs;
 const pet = getFrame(petFrames, petSpeedMs);
 const spinner = busy ? getFrame(anim.spinner, anim.spinSpeedMs) : T.icons.model;
 const petColor = T.colors.pet ?? T.colors.text;
+
+function barColorFor(pct) {
+  if (pct >= T.critThreshold) return T.colors.barCrit;
+  if (pct >= T.warnThreshold) return T.colors.barWarn;
+  return T.colors.barOk;
+}
 
 // ── Line 1: Context window + model + pet ──────────────────────────────────
 function renderContextLine(ctx) {
@@ -37,11 +55,7 @@ function renderContextLine(ctx) {
   const current = inp + cc + cr;
   const pct = size > 0 ? (current / size) * 100 : 0;
 
-  const barColor = pct >= T.critThreshold ? T.colors.barCrit
-    : pct >= T.warnThreshold ? T.colors.barWarn
-    : T.colors.barOk;
-
-  const bar  = buildBar(pct, T.bar.width, T.bar.fill, T.bar.empty, barColor, T.colors.barEmpty);
+  const bar  = buildBar(pct, T.bar.width, T.bar.fill, T.bar.empty, barColorFor(pct), T.colors.barEmpty);
   const pctStr = padPct(pct);
   const used = formatTokens(current);
   const total = formatTokens(size);
@@ -60,12 +74,8 @@ function renderRateLine(iconKey, label, pct, resetIso, stale) {
   const didReset = resetIso && new Date(resetIso).getTime() < Date.now();
   const displayPct = didReset ? 0 : pct;
 
-  const barColor = displayPct >= T.critThreshold ? T.colors.barCrit
-    : displayPct >= T.warnThreshold ? T.colors.barWarn
-    : T.colors.barOk;
-
   const icon = T.icons[iconKey] ?? '';
-  const bar  = buildBar(displayPct, T.bar.width, T.bar.fill, T.bar.empty, barColor, T.colors.barEmpty);
+  const bar  = buildBar(displayPct, T.bar.width, T.bar.fill, T.bar.empty, barColorFor(displayPct), T.colors.barEmpty);
   const pctStr = padPct(displayPct);
   const staleStr = stale ? ` ${T.colors.dim}${T.staleIndicator}${R}` : '';
 
@@ -82,29 +92,95 @@ function renderRateLine(iconKey, label, pct, resetIso, stale) {
   return `${T.colors.dim}${icon}${R} ${T.colors.text}${label}${R}${SEP}${bar} ${T.colors.text}${pctStr}%${R}${untilPart}${staleStr}`;
 }
 
+// ── Right-hand segment: Antigravity quota ─────────────────────────────────
+// Antigravity groups every model into two pools (Gemini, Claude+GPT), each
+// with a 5h and a weekly window — the same shape as the Claude rows on the
+// left. Only the pool closest to running out is shown; it is the one that
+// will block work first.
+function renderAntigravitySegment(entry, windowLabel, widths, withReset) {
+  if (!entry) return '';
+
+  const didReset = entry.resetIso && new Date(entry.resetIso).getTime() < Date.now();
+  const pct = didReset ? 0 : entry.usedPct;
+
+  const icon = T.icons.antigravity ?? '▲';
+  const bar = buildBar(pct, T.bar.width, T.bar.fill, T.bar.empty, barColorFor(pct), T.colors.barEmpty);
+  // Window first, then group — both padded so the two rows form clean columns
+  // whichever group happens to be the worst in each window.
+  const label = `${windowLabel.padEnd(widths.window)} ${entry.group.padEnd(widths.group)}`;
+
+  let untilPart = '';
+  if (withReset) {
+    const untilStr = didReset ? '' : formatTimeUntil(entry.resetIso, true);
+    if (didReset) {
+      untilPart = `${SEP}${T.colors.barOk}↻ Reset${R}`;
+    } else if (untilStr) {
+      untilPart = `${SEP}${T.colors.dim}Resets in${R} ${T.colors.text}${untilStr}${R}`;
+    }
+  }
+
+  return `${AG_SEP}${T.colors.dim}${icon}${R} ${T.colors.text}${label}${R}${SEP}${bar} ${T.colors.text}${padPct(pct)}%${R}${untilPart}`;
+}
+
+// Drops the reset text before letting a line wrap, but only when the terminal
+// width is known.
+function joinWithinWidth(left, entry, windowLabel, widths) {
+  const full = left + renderAntigravitySegment(entry, windowLabel, widths, true);
+  if (!COLUMNS || visibleLength(full) <= COLUMNS) return full;
+
+  const compact = left + renderAntigravitySegment(entry, windowLabel, widths, false);
+  if (visibleLength(compact) <= COLUMNS) return compact;
+
+  return left;
+}
+
 // ── Main ───────────────────────────────────────────────────────────────────
 const line1 = renderContextLine(ctx);
 
 const token = getOAuthToken();
-const { data: usage, stale } = await fetchUsage(token);
+const [{ data: usage, stale }, agEntries] = await Promise.all([
+  fetchUsage(token),
+  fetchAntigravityQuota(),
+]);
+
+const agFive     = worstFor(agEntries, '5h');
+const agWeekly   = worstFor(agEntries, 'weekly');
+const agFiveLbl  = T.labels.agSession ?? '5h';
+const agWeeklyLbl = T.labels.agWeekly ?? 'Week';
+const agWidths = {
+  group:  Math.max(agFive?.group.length ?? 0, agWeekly?.group.length ?? 0),
+  window: Math.max(agFive ? agFiveLbl.length : 0, agWeekly ? agWeeklyLbl.length : 0),
+};
 
 const lines = [line1];
 
-if (usage?.five_hour != null || usage?.seven_day != null) {
-  const fivePct   = usage?.five_hour?.utilization ?? 0;
-  const fiveReset = usage?.five_hour?.resets_at   ?? null;
-  const sevenPct  = usage?.seven_day?.utilization ?? 0;
-  const sevenReset = usage?.seven_day?.resets_at  ?? null;
+let fivePct = null, fiveReset = null, sevenPct = null, sevenReset = null, rateStale = stale;
 
-  lines.push('');
-  lines.push(renderRateLine('session', T.labels.session, fivePct,  fiveReset,  stale));
-  lines.push(renderRateLine('weekly',  T.labels.weekly,  sevenPct, sevenReset, stale));
+if (usage?.five_hour != null || usage?.seven_day != null) {
+  fivePct    = usage?.five_hour?.utilization ?? 0;
+  fiveReset  = usage?.five_hour?.resets_at   ?? null;
+  sevenPct   = usage?.seven_day?.utilization ?? 0;
+  sevenReset = usage?.seven_day?.resets_at   ?? null;
 } else if (ctx?.rate_limits) {
-  const fivePct  = ctx.rate_limits?.five_hour?.used_percentage ?? 0;
-  const sevenPct = ctx.rate_limits?.seven_day?.used_percentage ?? 0;
-  lines.push('');
-  lines.push(renderRateLine('session', T.labels.session, fivePct,  null, true));
-  lines.push(renderRateLine('weekly',  T.labels.weekly,  sevenPct, null, true));
+  fivePct  = ctx.rate_limits?.five_hour?.used_percentage ?? 0;
+  sevenPct = ctx.rate_limits?.seven_day?.used_percentage ?? 0;
+  rateStale = true;
 }
 
-process.stdout.write(lines.join('\n'));
+if (fivePct != null) {
+  const five  = renderRateLine('session', T.labels.session, fivePct,  fiveReset,  rateStale);
+  const seven = renderRateLine('weekly',  T.labels.weekly,  sevenPct, sevenReset, rateStale);
+  lines.push('');
+  lines.push(joinWithinWidth(five,  agFive,   agFiveLbl,   agWidths));
+  lines.push(joinWithinWidth(seven, agWeekly, agWeeklyLbl, agWidths));
+} else if (agFive || agWeekly) {
+  // Antigravity data on its own is still worth showing when Claude's is not
+  // available — drop the leading separator so the segment starts the line.
+  lines.push('');
+  if (agFive)   lines.push(renderAntigravitySegment(agFive,   agFiveLbl,   agWidths, true).slice(AG_SEP.length));
+  if (agWeekly) lines.push(renderAntigravitySegment(agWeekly, agWeeklyLbl, agWidths, true).slice(AG_SEP.length));
+}
+
+try {
+  process.stdout.write(lines.join('\n'));
+} catch {}

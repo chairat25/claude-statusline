@@ -3,9 +3,52 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 
 const CACHE_DIR  = join(tmpdir(), 'claude-statusinline');
-const CACHE_FILE = join(CACHE_DIR, 'usage.json');
+const CACHE_FILE = 'usage.json';
 const CACHE_TTL      = 60;   // seconds — normal freshness window
 const STALE_MAX_AGE  = 300;  // seconds — never serve data older than 5 min as fallback
+
+// ── Generic file-backed JSON cache ────────────────────────────────────────
+// `isExpired` lets each caller reject data that is stale for its own reasons
+// (a reset window that has already passed, an endpoint that no longer exists)
+// independently of how recently the file was written.
+
+function cachePath(name) {
+  return join(CACHE_DIR, name);
+}
+
+export function readJsonCache(name, ttlSeconds, isExpired = () => false) {
+  const file = cachePath(name);
+  if (!existsSync(file)) return null;
+  try {
+    const age = (Date.now() - statSync(file).mtimeMs) / 1000;
+    if (age > ttlSeconds) return null;
+
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    if (isExpired(data)) {
+      deleteJsonCache(name);
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export function writeJsonCache(name, data) {
+  try {
+    if (!existsSync(CACHE_DIR)) mkdirSync(CACHE_DIR, { recursive: true });
+    writeFileSync(cachePath(name), JSON.stringify(data));
+  } catch {}
+}
+
+export function deleteJsonCache(name) {
+  try {
+    const file = cachePath(name);
+    if (existsSync(file)) unlinkSync(file);
+  } catch {}
+}
+
+// ── Claude usage cache ────────────────────────────────────────────────────
 
 // Returns true if any reset window in data has already passed
 // → data is definitely invalid regardless of how recently we cached it
@@ -19,57 +62,18 @@ function isExpiredData(data) {
 }
 
 export function readCache() {
-  if (!existsSync(CACHE_FILE)) return null;
-  try {
-    const age = (Date.now() - statSync(CACHE_FILE).mtimeMs) / 1000;
-    if (age > CACHE_TTL) return null;
-
-    const data = JSON.parse(readFileSync(CACHE_FILE, 'utf8'));
-
-    // Even if file is fresh, discard it if any reset window has already passed
-    if (isExpiredData(data)) {
-      deleteCache();
-      return null;
-    }
-
-    return data;
-  } catch {
-    return null;
-  }
+  return readJsonCache(CACHE_FILE, CACHE_TTL, isExpiredData);
 }
 
 export function writeCache(data) {
-  try {
-    if (!existsSync(CACHE_DIR)) mkdirSync(CACHE_DIR, { recursive: true });
-    writeFileSync(CACHE_FILE, JSON.stringify(data));
-  } catch {}
+  writeJsonCache(CACHE_FILE, data);
 }
 
 export function deleteCache() {
-  try {
-    if (existsSync(CACHE_FILE)) unlinkSync(CACHE_FILE);
-  } catch {}
+  deleteJsonCache(CACHE_FILE);
 }
 
 // Fallback when API is unreachable — only return data that is still valid
 export function readStaleCache() {
-  if (!existsSync(CACHE_FILE)) return null;
-  try {
-    const age = (Date.now() - statSync(CACHE_FILE).mtimeMs) / 1000;
-
-    // Don't serve stale data older than 5 minutes
-    if (age > STALE_MAX_AGE) return null;
-
-    const data = JSON.parse(readFileSync(CACHE_FILE, 'utf8'));
-
-    // Never return data whose reset window has already passed
-    if (isExpiredData(data)) {
-      deleteCache();
-      return null;
-    }
-
-    return data;
-  } catch {
-    return null;
-  }
+  return readJsonCache(CACHE_FILE, STALE_MAX_AGE, isExpiredData);
 }

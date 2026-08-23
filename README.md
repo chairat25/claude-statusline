@@ -168,7 +168,16 @@ claude-usage daemon stop     # หยุด daemon
 ✦ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  (=^.^=)ﾉ
 
 ⏱ Current | ▆▆▆░░░░░░░  28% | Resets in 3 hr 57 min
-📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 71 hr 47 min
+📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 2 d 23 hr
+```
+
+ถ้าเปิด Antigravity อยู่ quota ของมันจะต่อท้ายด้านขวาในบรรทัดเดียวกัน:
+
+```
+✦ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  (=^.^=)ﾉ
+
+⏱ Current | ▆▆▆░░░░░░░  28% | Resets in 3 hr 57 min  ┊  ▲ 5h   Claude+GPT | ▆▆▆▆▆▆▆▆▆░  87% | Resets in 2 hr 59 min
+📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 2 d 23 hr    ┊  ▲ Week Gemini     | ▆▆▆░░░░░░░  28% | Resets in 3 d 23 hr
 ```
 
 **ขณะ Claude กำลังตอบ** (busy) — spinner หมุน + cat วิ่ง:
@@ -264,10 +273,13 @@ claude-statusinline/
 │   ├── daemon.mjs       ← background polling daemon (poll ทุก 30 วิ)
 │   ├── auth.mjs         ← อ่าน OAuth token (Keychain / file)
 │   ├── api.mjs          ← เรียก Anthropic usage API + cache 60s
+│   ├── antigravity.mjs  ← ดึง quota จาก Antigravity language server + normalize
+│   ├── antigravity-discovery.mjs ← หา port/csrf ของ language server ที่รันอยู่
 │   ├── cache.mjs        ← file cache ใน /tmp (มี resets_at expiry check)
 │   ├── format.mjs       ← ANSI bars, time formatting
 │   ├── themes.mjs       ← theme system
-│   └── state.mjs        ← busy/idle state สำหรับ animation
+│   ├── state.mjs        ← busy/idle state สำหรับ animation
+│   └── test.mjs         ← unit tests (`npm test`)
 └── hooks/
     ├── pre-tool.mjs     ← set busy=true (PreToolUse hook)
     └── stop.mjs         ← set busy=false (Stop hook)
@@ -289,6 +301,44 @@ claude-statusinline/
 - **five_hour** — current session window (rolling 5 ชั่วโมง)
 - **seven_day** — weekly limit (reset ทุก 7 วัน)
 - Cache 60 วินาที — ไม่ spam API
+
+---
+
+## Antigravity Quota
+
+statusline จะแสดง quota ของ Antigravity ต่อท้ายด้านขวาโดยอัตโนมัติ ถ้าตรวจพบว่า Antigravity เปิดอยู่
+
+Antigravity จัด model ทั้งหมดเป็น **2 กลุ่ม** แต่ละกลุ่มมี 2 หน้าต่างเวลา:
+
+| Group | Models | Windows |
+|-------|--------|---------|
+| `Gemini` | Gemini Flash, Gemini Pro | 5h + weekly |
+| `Claude+GPT` | Claude Opus, Claude Sonnet, GPT-OSS | 5h + weekly |
+
+แต่ละบรรทัดแสดง **กลุ่มที่ใกล้เต็มที่สุด** ของหน้าต่างนั้น เพราะเป็นกลุ่มที่จะตันก่อน
+
+### ข้อมูลมาจากไหน
+
+ไม่มี public API และไม่มีไฟล์ให้อ่าน — ข้อมูลมาจาก language server ที่ Antigravity รันไว้ในเครื่อง:
+
+```
+POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary
+     x-codeium-csrf-token: <token>
+```
+
+`port` และ `csrf token` เปลี่ยนทุกครั้งที่เปิดแอป จึงต้อง discover ใหม่จาก process list (`ps` + `lsof`) ผลลัพธ์ถูก cache ไว้ 15 นาที ส่วนตัว quota cache 60 วินาที ทำให้ render ปกติแทบไม่มี overhead
+
+### ข้อจำกัด
+
+- **Antigravity ต้องเปิดอยู่** ถ้าปิด บรรทัดฝั่งขวาจะหายไปเฉยๆ ไม่มี error
+- เป็น internal RPC ไม่ใช่ API ที่ Google รองรับ — Antigravity อัปเดตแล้วอาจพังได้ กรณีนั้น statusline จะกลับไปแสดงเฉพาะฝั่ง Claude
+- ถ้าตั้ง `COLUMNS` ไว้ statusline จะตัด "Resets in" ทิ้งก่อน แล้วค่อยตัดทั้ง segment เมื่อพื้นที่ไม่พอ
+
+### ปิดการแสดงผล
+
+```bash
+export CLAUDE_STATUSINLINE_ANTIGRAVITY=off
+```
 
 ---
 

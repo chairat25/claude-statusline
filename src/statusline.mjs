@@ -53,8 +53,8 @@ const petSpeedMs = busy ? anim.busySpeedMs : anim.idleSpeedMs;
 const spinner = busy ? getFrame(anim.spinner, anim.spinSpeedMs) : T.icons.model;
 const petColor = T.colors.pet ?? T.colors.text;
 
-// A pacing sprite by default; `cat` keeps the original blinking pet and `off`
-// drops the mascot entirely.
+// A pacing sprite by default. The emoji cannot be mirrored by a terminal, so
+// it paces without turning; the `dino` ASCII sprite is the one that flips.
 const PET_STYLE = process.env.CLAUDE_STATUSINLINE_PET ?? 'dino-emoji';
 
 function renderPet() {

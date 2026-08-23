@@ -15,8 +15,8 @@ const SPINNER = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
 // paces.
 const RUNNERS = {
   dino: {
-    right: ['~\\_o>', '~/_o>'],
-    left:  ['<o_/~', '<o_\\~'],
+    right: ['~\\_(o>', '~/_(o>'],
+    left:  ['<o)_/~', '<o)_\\~'],
   },
   'dino-emoji': {
     right: ['\u{1F996}'],
@@ -28,9 +28,9 @@ const DEFAULT_ANIM = {
   pet:     PETS,
   spinner: SPINNER,
   runners: RUNNERS,
-  runnerTrack:        8,   // cells the sprite paces across
-  runnerIdleSpeedMs:  420, // ms per step while idle
-  runnerBusySpeedMs:  140, // ms per step while Claude works
+  runnerTrack:        6,   // cells the sprite paces across — shorter, so it turns often
+  runnerIdleSpeedMs:  200, // ms per step while idle
+  runnerBusySpeedMs:   80, // ms per step while Claude works
   idleSpeedMs:  1200,  // ms per idle frame (slow blink)
   busySpeedMs:   280,  // ms per busy frame (running cat)
   spinSpeedMs:   120,  // ms per spinner tick

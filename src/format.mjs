@@ -40,8 +40,11 @@ export function formatResetTime(isoStr, style = 'time') {
   }
 }
 
-export function formatTimeUntil(isoStr, verbose = false) {
+// style: 'verbose' → "4 hr 53 min", 'short' → "4h 53m", 'tight' → "4h53m"
+// Booleans are still accepted for callers written against the old signature.
+export function formatTimeUntil(isoStr, style = 'short') {
   if (!isoStr) return '';
+  const mode = style === true ? 'verbose' : style === false ? 'short' : style;
   try {
     const diff = new Date(isoStr) - Date.now();
     if (diff <= 0) return 'now';
@@ -49,13 +52,14 @@ export function formatTimeUntil(isoStr, verbose = false) {
     const d = Math.floor(totalHours / 24);
     const h = totalHours % 24;
     const m = Math.floor((diff % 3_600_000) / 60_000);
-    if (verbose) {
+    if (mode === 'verbose') {
       if (d > 0) return `${d} d ${h} hr`;
       if (totalHours > 0) return `${totalHours} hr ${m} min`;
       return `${m} min`;
     }
-    if (d > 0) return `${d}d ${h}h`;
-    if (totalHours > 0) return `${totalHours}h ${m}m`;
+    const gap = mode === 'tight' ? '' : ' ';
+    if (d > 0) return `${d}d${gap}${h}h`;
+    if (totalHours > 0) return `${totalHours}h${gap}${m}m`;
     return `${m}m`;
   } catch {
     return '';

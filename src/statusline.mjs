@@ -2,7 +2,7 @@
 import { getOAuthToken } from './auth.mjs';
 import { fetchUsage } from './api.mjs';
 import { fetchAntigravityQuota, worstFor } from './antigravity.mjs';
-import { buildBar, formatTokens, formatResetTime, formatTimeUntil, padPct, ansi, visibleLength } from './format.mjs';
+import { buildBar, formatTokens, formatTimeUntil, padPct, ansi, visibleLength } from './format.mjs';
 import { loadTheme } from './themes.mjs';
 import { isBusy, getFrame } from './state.mjs';
 
@@ -23,8 +23,22 @@ try { ctx = raw ? JSON.parse(raw) : null; } catch {}
 const themeName = process.env.CLAUDE_STATUSINLINE_THEME ?? 'default';
 const T = loadTheme(themeName);
 const R = ansi.reset;
-const SEP = ` ${T.colors.sep}|${R} `;
-const AG_SEP = `  ${T.colors.sep}${T.icons.agSep ?? '┊'}${R}  `;
+
+// ── Density ────────────────────────────────────────────────────────────────
+// Compact is the default: it drops the row labels the icons already convey,
+// shortens the reset text to a glyph plus a tight duration, and narrows the
+// bars. `full` restores the roomier original layout.
+const COMPACT = process.env.CLAUDE_STATUSINLINE_DENSITY !== 'full';
+
+const BAR_WIDTH  = COMPACT ? Math.min(T.bar.width, 6) : T.bar.width;
+const TIME_STYLE = COMPACT ? 'tight' : 'verbose';
+const SEP        = COMPACT ? '  ' : ` ${T.colors.sep}|${R} `;
+// Inside a single reading — a bar and its percentage, a percentage and its
+// reset time — compact uses one space so the eye groups them together.
+const TIGHT      = COMPACT ? ' ' : SEP;
+const AG_SEP     = COMPACT
+  ? ` ${T.colors.sep}${T.icons.agSep ?? '│'}${R} `
+  : `  ${T.colors.sep}${T.icons.agSep ?? '│'}${R}  `;
 
 // Only trim when the terminal width is actually known — guessing produces
 // worse output than a line that wraps.
@@ -45,6 +59,24 @@ function barColorFor(pct) {
   return T.colors.barOk;
 }
 
+function bar(pct) {
+  return buildBar(pct, BAR_WIDTH, T.bar.fill, T.bar.empty, barColorFor(pct), T.colors.barEmpty);
+}
+
+// "Resets in 4 hr 53 min" when roomy, "⟳4h53m" when compact.
+function resetText(resetIso, didReset) {
+  if (didReset) {
+    return COMPACT
+      ? `${TIGHT}${T.colors.barOk}${T.icons.resets ?? '⟳'}now${R}`
+      : `${TIGHT}${T.colors.barOk}↻ Reset${R}`;
+  }
+  const until = resetIso ? formatTimeUntil(resetIso, TIME_STYLE) : '';
+  if (!until) return '';
+  return COMPACT
+    ? `${TIGHT}${T.colors.dim}${T.icons.resets ?? '⟳'}${R}${T.colors.text}${until}${R}`
+    : `${TIGHT}${T.colors.dim}Resets in${R} ${T.colors.text}${until}${R}`;
+}
+
 // ── Line 1: Context window + model + pet ──────────────────────────────────
 function renderContextLine(ctx) {
   const model = ctx?.model?.display_name ?? 'Claude';
@@ -55,13 +87,11 @@ function renderContextLine(ctx) {
   const current = inp + cc + cr;
   const pct = size > 0 ? (current / size) * 100 : 0;
 
-  const bar  = buildBar(pct, T.bar.width, T.bar.fill, T.bar.empty, barColorFor(pct), T.colors.barEmpty);
-  const pctStr = padPct(pct);
   const used = formatTokens(current);
   const total = formatTokens(size);
 
   const modelPart = `${T.colors.dim}${spinner}${R} ${T.colors.text}${model}${R}`;
-  const ctxPart   = `${bar} ${T.colors.text}${pctStr}%${R}${SEP}${T.colors.text}${used}/${total}${R}`;
+  const ctxPart   = `${bar(pct)} ${T.colors.text}${padPct(pct)}%${R}${SEP}${T.colors.text}${used}/${total}${R}`;
   const petPart   = `  ${petColor}${pet}${R}`;
 
   return `${modelPart}${SEP}${ctxPart}${petPart}`;
@@ -71,25 +101,15 @@ function renderContextLine(ctx) {
 function renderRateLine(iconKey, label, pct, resetIso, stale) {
   // If resets_at has already passed, we know the window reset — override to 0%
   // This ensures correct display even if cache hasn't been cleared yet
-  const didReset = resetIso && new Date(resetIso).getTime() < Date.now();
+  const didReset = Boolean(resetIso) && new Date(resetIso).getTime() < Date.now();
   const displayPct = didReset ? 0 : pct;
 
   const icon = T.icons[iconKey] ?? '';
-  const bar  = buildBar(displayPct, T.bar.width, T.bar.fill, T.bar.empty, barColorFor(displayPct), T.colors.barEmpty);
-  const pctStr = padPct(displayPct);
   const staleStr = stale ? ` ${T.colors.dim}${T.staleIndicator}${R}` : '';
+  // The icons already tell the two rows apart, so compact drops the words.
+  const labelPart = COMPACT ? '' : `${T.colors.text}${label}${R}${SEP}`;
 
-  let untilPart;
-  if (didReset) {
-    untilPart = `${SEP}${T.colors.barOk}↻ Reset${R}`;
-  } else {
-    const untilStr = resetIso ? formatTimeUntil(resetIso, true) : '';
-    untilPart = untilStr
-      ? `${SEP}${T.colors.dim}Resets in${R} ${T.colors.text}${untilStr}${R}`
-      : '';
-  }
-
-  return `${T.colors.dim}${icon}${R} ${T.colors.text}${label}${R}${SEP}${bar} ${T.colors.text}${pctStr}%${R}${untilPart}${staleStr}`;
+  return `${T.colors.dim}${icon}${R} ${labelPart}${bar(displayPct)} ${T.colors.text}${padPct(displayPct)}%${R}${resetText(resetIso, didReset)}${staleStr}`;
 }
 
 // ── Right-hand segment: Antigravity quota ─────────────────────────────────
@@ -100,26 +120,16 @@ function renderRateLine(iconKey, label, pct, resetIso, stale) {
 function renderAntigravitySegment(entry, windowLabel, widths, withReset) {
   if (!entry) return '';
 
-  const didReset = entry.resetIso && new Date(entry.resetIso).getTime() < Date.now();
+  const didReset = Boolean(entry.resetIso) && new Date(entry.resetIso).getTime() < Date.now();
   const pct = didReset ? 0 : entry.usedPct;
 
   const icon = T.icons.antigravity ?? '▲';
-  const bar = buildBar(pct, T.bar.width, T.bar.fill, T.bar.empty, barColorFor(pct), T.colors.barEmpty);
   // Window first, then group — both padded so the two rows form clean columns
   // whichever group happens to be the worst in each window.
   const label = `${windowLabel.padEnd(widths.window)} ${entry.group.padEnd(widths.group)}`;
+  const untilPart = withReset ? resetText(entry.resetIso, didReset) : '';
 
-  let untilPart = '';
-  if (withReset) {
-    const untilStr = didReset ? '' : formatTimeUntil(entry.resetIso, true);
-    if (didReset) {
-      untilPart = `${SEP}${T.colors.barOk}↻ Reset${R}`;
-    } else if (untilStr) {
-      untilPart = `${SEP}${T.colors.dim}Resets in${R} ${T.colors.text}${untilStr}${R}`;
-    }
-  }
-
-  return `${AG_SEP}${T.colors.dim}${icon}${R} ${T.colors.text}${label}${R}${SEP}${bar} ${T.colors.text}${padPct(pct)}%${R}${untilPart}`;
+  return `${AG_SEP}${T.colors.dim}${icon}${R} ${T.colors.text}${label}${R}${TIGHT}${bar(pct)} ${T.colors.text}${padPct(pct)}%${R}${untilPart}`;
 }
 
 // Drops the reset text before letting a line wrap, but only when the terminal
@@ -143,10 +153,10 @@ const [{ data: usage, stale }, agEntries] = await Promise.all([
   fetchAntigravityQuota(),
 ]);
 
-const agFive     = worstFor(agEntries, '5h');
-const agWeekly   = worstFor(agEntries, 'weekly');
-const agFiveLbl  = T.labels.agSession ?? '5h';
-const agWeeklyLbl = T.labels.agWeekly ?? 'Week';
+const agFive      = worstFor(agEntries, '5h');
+const agWeekly    = worstFor(agEntries, 'weekly');
+const agFiveLbl   = (COMPACT ? T.labels.agSessionShort : T.labels.agSession) ?? '5h';
+const agWeeklyLbl = (COMPACT ? T.labels.agWeeklyShort  : T.labels.agWeekly)  ?? 'wk';
 const agWidths = {
   group:  Math.max(agFive?.group.length ?? 0, agWeekly?.group.length ?? 0),
   window: Math.max(agFive ? agFiveLbl.length : 0, agWeekly ? agWeeklyLbl.length : 0),
@@ -170,13 +180,13 @@ if (usage?.five_hour != null || usage?.seven_day != null) {
 if (fivePct != null) {
   const five  = renderRateLine('session', T.labels.session, fivePct,  fiveReset,  rateStale);
   const seven = renderRateLine('weekly',  T.labels.weekly,  sevenPct, sevenReset, rateStale);
-  lines.push('');
+  if (!COMPACT) lines.push('');
   lines.push(joinWithinWidth(five,  agFive,   agFiveLbl,   agWidths));
   lines.push(joinWithinWidth(seven, agWeekly, agWeeklyLbl, agWidths));
 } else if (agFive || agWeekly) {
   // Antigravity data on its own is still worth showing when Claude's is not
   // available — drop the leading separator so the segment starts the line.
-  lines.push('');
+  if (!COMPACT) lines.push('');
   if (agFive)   lines.push(renderAntigravitySegment(agFive,   agFiveLbl,   agWidths, true).slice(AG_SEP.length));
   if (agWeekly) lines.push(renderAntigravitySegment(agWeekly, agWeeklyLbl, agWidths, true).slice(AG_SEP.length));
 }

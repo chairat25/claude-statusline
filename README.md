@@ -165,27 +165,39 @@ claude-usage daemon stop     # หยุด daemon
 หลังติดตั้ง `install.mjs` แล้ว statusline จะแสดงอัตโนมัติใน Claude Code:
 
 ```
-✦ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  (=^.^=)ﾉ
-
-⏱ Current | ▆▆▆░░░░░░░  28% | Resets in 3 hr 57 min
-📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 2 d 23 hr
+✦ Claude Sonnet 4.6  ▆▆░░░░  28%  50k/200k  (=^.^=)ﾉ
+⏱ ▆▆░░░░  28% ⟳3h57m
+📅 ░░░░░░   9% ⟳2d23h
 ```
 
 ถ้าเปิด Antigravity อยู่ quota ของมันจะต่อท้ายด้านขวาในบรรทัดเดียวกัน:
 
 ```
+✦ Claude Sonnet 4.6  ▆▆░░░░  28%  50k/200k  (=^.^=)ﾉ
+⏱ ▆▆░░░░  28% ⟳3h57m │ ▲ 5h Claude+GPT ▆▆▆▆▆░  87% ⟳2h59m
+📅 ░░░░░░   9% ⟳2d23h │ ▲ wk Gemini     ▆▆░░░░  28% ⟳3d23h
+```
+
+### Density
+
+ค่าเริ่มต้นคือ `compact` (~53 ตัวอักษร) ถ้าชอบแบบเดิมที่โปร่งกว่า (~110 ตัวอักษร — มี label `Current`/`Weekly`, ข้อความ `Resets in` เต็ม, bar 10 ช่อง) ตั้งค่า:
+
+```bash
+export CLAUDE_STATUSINLINE_DENSITY=full
+```
+
+```
 ✦ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  (=^.^=)ﾉ
 
-⏱ Current | ▆▆▆░░░░░░░  28% | Resets in 3 hr 57 min  ┊  ▲ 5h   Claude+GPT | ▆▆▆▆▆▆▆▆▆░  87% | Resets in 2 hr 59 min
-📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 2 d 23 hr    ┊  ▲ Week Gemini     | ▆▆▆░░░░░░░  28% | Resets in 3 d 23 hr
+⏱ Current | ▆▆▆░░░░░░░  28% | Resets in 3 hr 57 min  │  ▲ 5h   Claude+GPT | ▆▆▆▆▆▆▆▆▆░  87% | Resets in 2 hr 59 min
+📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 2 d 23 hr    │  ▲ Week Gemini     | ▆▆▆░░░░░░░  28% | Resets in 3 d 23 hr
 ```
 
 **ขณะ Claude กำลังตอบ** (busy) — spinner หมุน + cat วิ่ง:
 ```
-⠙ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  ฅ(=^o^=)
-
-⏱ Current | ▆▆▆░░░░░░░  28% | Resets in 3 hr 57 min
-📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 71 hr 47 min
+⠙ Claude Sonnet 4.6  ▆▆░░░░  28%  50k/200k  ฅ(=^o^=)
+⏱ ▆▆░░░░  28% ⟳3h57m
+📅 ░░░░░░   9% ⟳2d23h
 ```
 
 ---
@@ -332,7 +344,7 @@ POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/Retri
 
 - **Antigravity ต้องเปิดอยู่** ถ้าปิด บรรทัดฝั่งขวาจะหายไปเฉยๆ ไม่มี error
 - เป็น internal RPC ไม่ใช่ API ที่ Google รองรับ — Antigravity อัปเดตแล้วอาจพังได้ กรณีนั้น statusline จะกลับไปแสดงเฉพาะฝั่ง Claude
-- ถ้าตั้ง `COLUMNS` ไว้ statusline จะตัด "Resets in" ทิ้งก่อน แล้วค่อยตัดทั้ง segment เมื่อพื้นที่ไม่พอ
+- ถ้าตั้ง `COLUMNS` ไว้ statusline จะตัดเวลา reset ทิ้งก่อน แล้วค่อยตัดทั้ง segment เมื่อพื้นที่ไม่พอ
 
 ### ปิดการแสดงผล
 

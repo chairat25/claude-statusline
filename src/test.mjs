@@ -183,6 +183,23 @@ test('uses compact units when not verbose', () => {
   assert.equal(formatTimeUntil(isoIn((2 * 24 + 9) * 3_600_000 + 5_000), false), '2d 9h');
 });
 
+test('drops the inner space in tight style', () => {
+  assert.equal(formatTimeUntil(isoIn((2 * 24 + 9) * 3_600_000 + 5_000), 'tight'), '2d9h');
+  assert.equal(formatTimeUntil(isoIn((4 * 60 + 53) * 60_000 + 5_000), 'tight'), '4h53m');
+});
+
+test('keeps the minutes-only form identical across styles', () => {
+  const iso = isoIn(9 * 60_000 + 5_000);
+  assert.equal(formatTimeUntil(iso, 'tight'), '9m');
+  assert.equal(formatTimeUntil(iso, 'short'), '9m');
+});
+
+test('still honours the old boolean signature', () => {
+  const iso = isoIn((4 * 60 + 53) * 60_000 + 5_000);
+  assert.equal(formatTimeUntil(iso, true), '4 hr 53 min');
+  assert.equal(formatTimeUntil(iso, false), '4h 53m');
+});
+
 test('reports a past reset time as now', () => {
   assert.equal(formatTimeUntil(isoIn(-60_000), true), 'now');
 });
@@ -274,6 +291,16 @@ test('every built-in theme exposes the antigravity icon and labels', () => {
     assert.ok(theme.icons.antigravity, `${name} is missing icons.antigravity`);
     assert.ok(theme.labels.agSession, `${name} is missing labels.agSession`);
     assert.ok(theme.labels.agWeekly, `${name} is missing labels.agWeekly`);
+  }
+});
+
+test('every built-in theme exposes the compact density glyphs and labels', () => {
+  for (const name of listThemes()) {
+    const theme = loadTheme(name);
+    assert.ok(theme.icons.agSep, `${name} is missing icons.agSep`);
+    assert.ok(theme.icons.resets, `${name} is missing icons.resets`);
+    assert.ok(theme.labels.agSessionShort, `${name} is missing labels.agSessionShort`);
+    assert.ok(theme.labels.agWeeklyShort, `${name} is missing labels.agWeeklyShort`);
   }
 });
 

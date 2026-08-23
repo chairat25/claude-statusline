@@ -23,7 +23,8 @@ const DEFAULT_ICONS = {
   session:     '⏱',  // before Current
   weekly:      '📅',  // before Weekly
   antigravity: '▲',   // before the Antigravity segment
-  agSep:       '┊',   // between the Claude and Antigravity segments
+  agSep:       '│',   // between the Claude and Antigravity segments
+  resets:      '⟳',   // compact stand-in for "Resets in"
 };
 
 const DEFAULT_LABELS = {
@@ -31,6 +32,10 @@ const DEFAULT_LABELS = {
   weekly:    'Weekly ',
   agSession: '5h',
   agWeekly:  'Week',
+  // Compact density drops the Claude labels entirely — the icons already
+  // distinguish the rows — and shortens the Antigravity window labels.
+  agSessionShort: '5h',
+  agWeeklyShort:  'wk',
 };
 
 const themes = {
@@ -127,7 +132,7 @@ const themes = {
       barOk: '', barEmpty: '', barWarn: '', barCrit: '', pet: '',
     },
     labels: { session: '5h', weekly: '7d', agSession: '5h', agWeekly: 'wk' },
-    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|' },
+    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|', resets: '>' },
     animation: DEFAULT_ANIM,
     staleIndicator: '~',
     warnThreshold: 80,

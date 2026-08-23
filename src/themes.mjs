@@ -26,6 +26,7 @@ const DEFAULT_ICONS = {
   agSep:       '│',   // between the Claude and Antigravity segments
   resets:      '⟳',   // compact stand-in for "Resets in"
   groupSep:    '·',   // between two Antigravity model groups
+  missing:     '—',   // a window a provider did not report
 };
 
 const DEFAULT_LABELS = {
@@ -37,6 +38,12 @@ const DEFAULT_LABELS = {
   // distinguish the rows — and shortens the Antigravity window labels.
   agSessionShort: '5h',
   agWeeklyShort:  'wk',
+  // Column headers and row labels for the provider table.
+  colClaude:      'CLAUDE',
+  colAntigravity: 'ANTIGRAVITY',
+  colCodex:       'CODEX',
+  rowSession:     '5h',
+  rowWeekly:      'wk',
 };
 
 const themes = {
@@ -135,7 +142,7 @@ const themes = {
       barOk: '', barEmpty: '', barWarn: '', barCrit: '', pet: '',
     },
     labels: { session: '5h', weekly: '7d', agSession: '5h', agWeekly: 'wk' },
-    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|', resets: '>', groupSep: '+' },
+    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|', resets: '>', groupSep: '+', missing: '-' },
     animation: DEFAULT_ANIM,
     staleIndicator: '~',
     warnThreshold: 80,

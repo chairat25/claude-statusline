@@ -2,6 +2,7 @@
 import { getOAuthToken } from './auth.mjs';
 import { fetchUsage } from './api.mjs';
 import { fetchAntigravityQuota, groupsFor, abbreviateGroupName } from './antigravity.mjs';
+import { fetchCodexUsage, windowOf } from './codex.mjs';
 import { buildBar, formatTokens, formatTimeUntil, padPct, ansi, visibleLength } from './format.mjs';
 import { loadTheme } from './themes.mjs';
 import { isBusy, getFrame } from './state.mjs';
@@ -25,9 +26,9 @@ const T = loadTheme(themeName);
 const R = ansi.reset;
 
 // ── Density ────────────────────────────────────────────────────────────────
-// Compact is the default: two rows instead of four, no row labels the icons
-// already convey, a glyph and a tight duration in place of "Resets in", and
-// narrower bars. `full` restores the roomier original layout.
+// One provider per column, one window per row. Compact narrows the bars,
+// abbreviates the Antigravity pool names and drops their reset times; `full`
+// spells everything out.
 const COMPACT = process.env.CLAUDE_STATUSINLINE_DENSITY !== 'full';
 
 const BAR_WIDTH  = COMPACT ? Math.min(T.bar.width, 6) : T.bar.width;
@@ -36,9 +37,7 @@ const SEP        = COMPACT ? '  ' : ` ${T.colors.sep}|${R} `;
 // Inside a single reading — a bar and its percentage, a percentage and its
 // reset time — compact uses one space so the eye groups them together.
 const TIGHT      = COMPACT ? ' ' : SEP;
-const AG_SEP     = COMPACT
-  ? ` ${T.colors.sep}${T.icons.agSep ?? '│'}${R} `
-  : `  ${T.colors.sep}${T.icons.agSep ?? '│'}${R}  `;
+const COL_SEP    = ` ${T.colors.sep}${T.icons.agSep ?? '│'}${R} `;
 const GROUP_SEP  = ` ${T.colors.sep}${T.icons.groupSep ?? '·'}${R} `;
 
 // Only trim when the terminal width is actually known — guessing produces
@@ -70,28 +69,145 @@ function hasReset(resetIso) {
   return Boolean(resetIso) && new Date(resetIso).getTime() < Date.now();
 }
 
-function untilText(resetIso) {
-  return resetIso ? formatTimeUntil(resetIso, TIME_STYLE) : '';
-}
-
-// "Resets in 4 hr 53 min" when roomy, "⟳ 4h53m" when compact. `padTo` pads the
-// duration to a shared width, which the four-row layout needs to keep the
-// columns after it aligned.
-function resetText(resetIso, didReset, padTo = 0) {
+// "Resets in 4 hr 53 min" when roomy, "⟳ 4h53m" when compact.
+function resetText(resetIso, didReset) {
   if (didReset) {
     return COMPACT
-      ? `${TIGHT}${T.colors.barOk}${T.icons.resets ?? '⟳'} now${R}${' '.repeat(Math.max(0, padTo - 3))}`
+      ? `${TIGHT}${T.colors.barOk}${T.icons.resets ?? '⟳'} now${R}`
       : `${TIGHT}${T.colors.barOk}↻ Reset${R}`;
   }
-  const until = untilText(resetIso);
+  const until = resetIso ? formatTimeUntil(resetIso, TIME_STYLE) : '';
   if (!until) return '';
-  const padded = until.padEnd(padTo);
   return COMPACT
-    ? `${TIGHT}${T.colors.dim}${T.icons.resets ?? '⟳'}${R} ${T.colors.text}${padded}${R}`
-    : `${TIGHT}${T.colors.dim}Resets in${R} ${T.colors.text}${padded}${R}`;
+    ? `${TIGHT}${T.colors.dim}${T.icons.resets ?? '⟳'}${R} ${T.colors.text}${until}${R}`
+    : `${TIGHT}${T.colors.dim}Resets in${R} ${T.colors.text}${until}${R}`;
 }
 
-function renderModelPart(ctx) {
+// One reading: a bar, its percentage, and optionally when it resets. A reset
+// time that has already passed means the window rolled over, so the stored
+// percentage no longer applies.
+//
+// `snapshot` marks a source that is not refetched — Codex only records its
+// quota while it runs. Once such a window has rolled over there is nothing
+// live behind the number, so it is flagged stale rather than counted down.
+function reading(pct, resetIso, withReset, snapshot = false) {
+  const didReset = hasReset(resetIso);
+  const shown = didReset ? 0 : pct;
+  const body = `${bar(shown)} ${T.colors.text}${padPct(shown)}%${R}`;
+
+  if (didReset && snapshot) return `${body} ${T.colors.dim}${T.staleIndicator}${R}`;
+  return body + (withReset ? resetText(resetIso, didReset) : '');
+}
+
+function pad(cell, width) {
+  return cell + ' '.repeat(Math.max(0, width - visibleLength(cell)));
+}
+
+// ── Data ───────────────────────────────────────────────────────────────────
+
+const token = getOAuthToken();
+const [{ data: usage, stale }, agEntries] = await Promise.all([
+  fetchUsage(token),
+  fetchAntigravityQuota(),
+]);
+const codexEntries = fetchCodexUsage();
+
+let claudeFive = null, claudeWeekly = null, rateStale = stale;
+
+if (usage?.five_hour != null || usage?.seven_day != null) {
+  claudeFive   = { pct: usage?.five_hour?.utilization ?? 0, resetIso: usage?.five_hour?.resets_at ?? null };
+  claudeWeekly = { pct: usage?.seven_day?.utilization ?? 0, resetIso: usage?.seven_day?.resets_at ?? null };
+} else if (ctx?.rate_limits) {
+  claudeFive   = { pct: ctx.rate_limits?.five_hour?.used_percentage ?? 0, resetIso: null };
+  claudeWeekly = { pct: ctx.rate_limits?.seven_day?.used_percentage ?? 0, resetIso: null };
+  rateStale = true;
+}
+
+// ── Columns ────────────────────────────────────────────────────────────────
+// Every column renders the same two rows: the rolling 5h window, then the
+// weekly one. A column with nothing to show is left out entirely.
+
+function claudeCell(entry, withReset) {
+  if (!entry) return '';
+  const staleStr = rateStale ? ` ${T.colors.dim}${T.staleIndicator}${R}` : '';
+  return reading(entry.pct, entry.resetIso, withReset) + staleStr;
+}
+
+// The pool closest to running out will block work first, so it is the one
+// that survives when there is no room for both.
+function worstOf(entries) {
+  return entries.reduce((worst, e) => (e.usedPct > worst.usedPct ? e : worst));
+}
+
+function antigravityCell(entries, withReset, abbreviate, worstOnly) {
+  if (entries.length === 0) return '';
+  const shown = worstOnly ? [worstOf(entries)] : entries;
+  return shown
+    .map(e => `${T.colors.text}${abbreviate ? abbreviateGroupName(e.group) : e.group}${R} `
+      + reading(e.usedPct, e.resetIso, withReset))
+    .join(GROUP_SEP);
+}
+
+function codexCell(entry, withReset) {
+  if (!entry) return '';
+  return reading(entry.usedPct, entry.resetIso, withReset, true);
+}
+
+function buildColumns({ claudeReset, agReset, codexReset, abbreviate, agWorstOnly }) {
+  return [
+    {
+      header: T.labels.colClaude ?? 'CLAUDE',
+      rows: [claudeCell(claudeFive, claudeReset), claudeCell(claudeWeekly, claudeReset)],
+    },
+    {
+      header: T.labels.colAntigravity ?? 'ANTIGRAVITY',
+      rows: [
+        antigravityCell(groupsFor(agEntries, '5h'), agReset, abbreviate, agWorstOnly),
+        antigravityCell(groupsFor(agEntries, 'weekly'), agReset, abbreviate, agWorstOnly),
+      ],
+    },
+    {
+      header: T.labels.colCodex ?? 'CODEX',
+      rows: [
+        codexCell(windowOf(codexEntries, '5h'), codexReset),
+        codexCell(windowOf(codexEntries, 'weekly'), codexReset),
+      ],
+    },
+  ].filter(col => col.rows.some(Boolean));
+}
+
+function renderTable(columns) {
+  if (columns.length === 0) return [];
+
+  const rowLabels = [T.labels.rowSession ?? '5h', T.labels.rowWeekly ?? 'wk'];
+  const labelWidth = Math.max(...rowLabels.map(l => l.length));
+  const widths = columns.map(col =>
+    Math.max(visibleLength(col.header), ...col.rows.map(visibleLength)));
+
+  // Trailing padding on the last column would only add invisible whitespace.
+  const line = cells => {
+    const padded = cells.map((cell, i) =>
+      (i === cells.length - 1 ? cell : pad(cell, widths[i])));
+    return padded.join(COL_SEP);
+  };
+
+  const header = ' '.repeat(labelWidth) + ' '
+    + line(columns.map(col => `${T.colors.dim}${col.header}${R}`));
+
+  // A column can have data for one window but not the other — Codex only
+  // records the window that was reported. Mark the hole rather than leave a
+  // ragged gap.
+  const missing = `${T.colors.dim}${T.icons.missing ?? '—'}${R}`;
+  const rows = rowLabels.map((label, r) =>
+    `${T.colors.dim}${label.padEnd(labelWidth)}${R} `
+    + line(columns.map(col => col.rows[r] || missing)));
+
+  return [header, ...rows];
+}
+
+// ── Model line ─────────────────────────────────────────────────────────────
+
+function renderModelLine() {
   const model = ctx?.model?.display_name ?? 'Claude';
   const size = ctx?.context_window?.context_window_size ?? 200000;
   const inp = ctx?.context_window?.current_usage?.input_tokens ?? 0;
@@ -102,185 +218,35 @@ function renderModelPart(ctx) {
 
   return `${T.colors.dim}${spinner}${R} ${T.colors.text}${model}${R}${SEP}`
     + `${bar(pct)} ${T.colors.text}${padPct(pct)}%${R}${SEP}`
-    + `${T.colors.text}${formatTokens(current)}/${formatTokens(size)}${R}`;
+    + `${T.colors.text}${formatTokens(current)}/${formatTokens(size)}${R}`
+    + `  ${petColor}${pet}${R}`;
 }
 
-// One Claude rate-limit reading. `label` is dropped in compact — the icon
-// already tells the 5h row from the weekly one.
-function renderRatePart(iconKey, label, pct, resetIso, stale, withReset, padTo) {
-  const didReset = hasReset(resetIso);
-  const displayPct = didReset ? 0 : pct;
-
-  const icon = T.icons[iconKey] ?? '';
-  const staleStr = stale ? ` ${T.colors.dim}${T.staleIndicator}${R}` : '';
-  const labelPart = COMPACT ? '' : `${T.colors.text}${label}${R}${SEP}`;
-  const resetPart = withReset ? resetText(resetIso, didReset, padTo) : '';
-
-  return `${T.colors.dim}${icon}${R} ${labelPart}${bar(displayPct)} ${T.colors.text}${padPct(displayPct)}%${R}${resetPart}${staleStr}`;
-}
-
-// ── Antigravity ───────────────────────────────────────────────────────────
-// Antigravity groups every model into two pools (Gemini, Claude+GPT), each
-// with a 5h and a weekly window — the same shape as the Claude readings.
-
-function renderAgCell(entry, name, withReset, padTo) {
-  const didReset = hasReset(entry.resetIso);
-  const pct = didReset ? 0 : entry.usedPct;
-  const resetPart = withReset ? resetText(entry.resetIso, didReset, padTo) : '';
-  return `${T.colors.text}${name}${R} ${bar(pct)} ${T.colors.text}${padPct(pct)}%${R}${resetPart}`;
-}
-
-// The pool closest to running out — it will block work first, so it is what
-// survives when the terminal is too narrow for both.
-function worstOf(entries) {
-  if (entries.length === 0) return null;
-  return entries.reduce((worst, e) => (e.usedPct > worst.usedPct ? e : worst));
-}
-
-function renderAgWindow(windowLabel, entries, { abbreviate, withReset, padTo = 0, labelWidth = 0 }) {
-  if (entries.length === 0) return '';
-  const cells = entries.map((e, i) => renderAgCell(
-    e,
-    abbreviate ? abbreviateGroupName(e.group) : e.group,
-    withReset,
-    i < entries.length - 1 ? padTo : 0,
-  ));
-  return `${T.colors.text}${windowLabel.padEnd(labelWidth)}${R} ${cells.join(GROUP_SEP)}`;
-}
-
-// Walk candidate renderings from richest to plainest and take the first that
+// ── Assemble ───────────────────────────────────────────────────────────────
+// Walk candidate tables from richest to plainest and take the first that
 // fits. With no known width the first one always wins.
-function firstThatFits(candidates) {
-  for (const build of candidates) {
-    const line = build();
-    if (!COLUMNS || visibleLength(line) <= COLUMNS) return line;
-  }
-  return candidates[candidates.length - 1]();
-}
 
-// ── Data ───────────────────────────────────────────────────────────────────
+const variants = COMPACT
+  ? [
+      { claudeReset: true,  agReset: false, codexReset: true,  abbreviate: true },
+      { claudeReset: true,  agReset: false, codexReset: false, abbreviate: true },
+      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true },
+      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true, agWorstOnly: true },
+    ]
+  : [
+      { claudeReset: true,  agReset: true,  codexReset: true,  abbreviate: false },
+      { claudeReset: true,  agReset: false, codexReset: true,  abbreviate: false },
+      { claudeReset: true,  agReset: false, codexReset: false, abbreviate: true },
+      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true },
+      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true, agWorstOnly: true },
+    ];
 
-const token = getOAuthToken();
-const [{ data: usage, stale }, agEntries] = await Promise.all([
-  fetchUsage(token),
-  fetchAntigravityQuota(),
-]);
-
-const agFive   = groupsFor(agEntries, '5h');
-const agWeekly = groupsFor(agEntries, 'weekly');
-const agFiveLbl   = (COMPACT ? T.labels.agSessionShort : T.labels.agSession) ?? '5h';
-const agWeeklyLbl = (COMPACT ? T.labels.agWeeklyShort  : T.labels.agWeekly)  ?? 'wk';
-
-let fivePct = null, fiveReset = null, sevenPct = null, sevenReset = null, rateStale = stale;
-
-if (usage?.five_hour != null || usage?.seven_day != null) {
-  fivePct    = usage?.five_hour?.utilization ?? 0;
-  fiveReset  = usage?.five_hour?.resets_at   ?? null;
-  sevenPct   = usage?.seven_day?.utilization ?? 0;
-  sevenReset = usage?.seven_day?.resets_at   ?? null;
-} else if (ctx?.rate_limits) {
-  fivePct  = ctx.rate_limits?.five_hour?.used_percentage ?? 0;
-  sevenPct = ctx.rate_limits?.seven_day?.used_percentage ?? 0;
-  rateStale = true;
-}
-
-const hasRates = fivePct != null;
-const hasAg    = agFive.length > 0 || agWeekly.length > 0;
-
-// ── Layouts ────────────────────────────────────────────────────────────────
-
-// Compact: everything Claude on one row, everything Antigravity on the next.
-function renderCompact() {
-  const petPart = `  ${petColor}${pet}${R}`;
-  const model = renderModelPart(ctx);
-
-  const claudeRow = withReset => {
-    if (!hasRates) return `${model}${petPart}`;
-    const five  = renderRatePart('session', T.labels.session, fivePct,  fiveReset,  rateStale, withReset, 0);
-    const seven = renderRatePart('weekly',  T.labels.weekly,  sevenPct, sevenReset, rateStale, withReset, 0);
-    return `${model}${SEP}${five}${SEP}${seven}${petPart}`;
-  };
-
-  const lines = [firstThatFits([
-    () => claudeRow(true),
-    () => claudeRow(false),
-  ])];
-
-  if (!hasAg) return lines;
-
-  const icon = T.icons.antigravity ?? '▲';
-  const agRow = (entriesFive, entriesWeekly, opts) => {
-    const parts = [
-      renderAgWindow(agFiveLbl,   entriesFive,   opts),
-      renderAgWindow(agWeeklyLbl, entriesWeekly, opts),
-    ].filter(Boolean);
-    return `${T.colors.dim}${icon}${R} ${parts.join(AG_SEP)}`;
-  };
-
-  const worstFive   = worstOf(agFive);
-  const worstWeekly = worstOf(agWeekly);
-  const onlyWorst = list => (list.length > 0 ? [worstOf(list)] : []);
-
-  lines.push(firstThatFits([
-    () => agRow(agFive, agWeekly, { abbreviate: true, withReset: true }),
-    () => agRow(agFive, agWeekly, { abbreviate: true, withReset: false }),
-    () => agRow(onlyWorst(agFive), onlyWorst(agWeekly), { abbreviate: true, withReset: true }),
-    () => agRow(onlyWorst(agFive), onlyWorst(agWeekly), { abbreviate: true, withReset: false }),
-    () => '',
-  ]));
-
-  return lines.filter(Boolean);
-}
-
-// Full: the original four-row layout, with the Antigravity pools appended to
-// the right of the matching Claude row.
-function renderFull() {
-  const lines = [`${renderModelPart(ctx)}  ${petColor}${pet}${R}`];
-  if (!hasRates && !hasAg) return lines;
-
-  // One shared width for every duration on screen keeps the columns after
-  // them aligned across both rows.
-  const untilWidth = [fiveReset, sevenReset, ...agEntries.map(e => e.resetIso)]
-    .reduce((max, iso) => Math.max(max, untilText(iso).length), 0);
-  const labelWidth = Math.max(
-    agFive.length   > 0 ? agFiveLbl.length   : 0,
-    agWeekly.length > 0 ? agWeeklyLbl.length : 0,
-  );
-
-  const icon = T.icons.antigravity ?? '▲';
-  const agSegment = (entries, windowLabel, withReset) => {
-    const body = renderAgWindow(windowLabel, entries, {
-      abbreviate: false, withReset, padTo: untilWidth, labelWidth,
-    });
-    return body ? `${AG_SEP}${T.colors.dim}${icon}${R} ${body}` : '';
-  };
-
-  const row = (left, entries, windowLabel) => firstThatFits([
-    () => left + agSegment(entries, windowLabel, true),
-    () => left + agSegment(entries, windowLabel, false),
-    () => left + agSegment(entries.length > 0 ? [worstOf(entries)] : [], windowLabel, true),
-    () => left + agSegment(entries.length > 0 ? [worstOf(entries)] : [], windowLabel, false),
-    () => left,
-  ]);
-
-  lines.push('');
-
-  if (hasRates) {
-    const five  = renderRatePart('session', T.labels.session, fivePct,  fiveReset,  rateStale, true, untilWidth);
-    const seven = renderRatePart('weekly',  T.labels.weekly,  sevenPct, sevenReset, rateStale, true, untilWidth);
-    lines.push(row(five,  agFive,   agFiveLbl));
-    lines.push(row(seven, agWeekly, agWeeklyLbl));
-  } else {
-    // Antigravity on its own — drop the leading separator so it starts the row.
-    for (const [label, entries] of [[agFiveLbl, agFive], [agWeeklyLbl, agWeekly]]) {
-      if (entries.length === 0) continue;
-      lines.push(agSegment(entries, label, true).slice(AG_SEP.length));
-    }
-  }
-
-  return lines;
+let table = [];
+for (const variant of variants) {
+  table = renderTable(buildColumns(variant));
+  if (!COLUMNS || table.every(l => visibleLength(l) <= COLUMNS)) break;
 }
 
 try {
-  process.stdout.write((COMPACT ? renderCompact() : renderFull()).join('\n'));
+  process.stdout.write([renderModelLine(), ...table].join('\n'));
 } catch {}

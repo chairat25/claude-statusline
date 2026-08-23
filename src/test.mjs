@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { shortenGroupName, normalizeQuota, worstFor, groupsFor } from './antigravity.mjs';
 import { parseLanguageServers, parseListenPorts } from './antigravity-discovery.mjs';
+import { findRateLimits, resolveResetIso, normalizeRateLimits, parseTranscript, windowOf } from './codex.mjs';
 import { formatTimeUntil, visibleLength, buildBar, padPct } from './format.mjs';
 import { loadTheme, listThemes } from './themes.mjs';
 
@@ -178,6 +179,111 @@ test('still returns an entry when every group is at zero usage', () => {
   const worst = worstFor(entries, '5h');
   assert.ok(worst);
   assert.equal(worst.usedPct, 0);
+});
+
+// ── Codex ─────────────────────────────────────────────────────────────────
+
+// Shapes captured from two Codex versions: the newer one records an absolute
+// unix reset, the older one a countdown from the record's own timestamp.
+const CODEX_ABSOLUTE = {
+  timestamp: '2025-11-25T17:10:52.808Z',
+  type: 'event_msg',
+  payload: {
+    type: 'token_count',
+    info: { model_context_window: 258400 },
+    rate_limits: {
+      primary:   { used_percent: 4.0, window_minutes: 300, resets_at: 1764106846 },
+      secondary: { used_percent: 7.0, window_minutes: 10080, resets_at: 1764557991 },
+      credits:   { has_credits: false, unlimited: false, balance: '0' },
+    },
+  },
+};
+
+const CODEX_RELATIVE = {
+  timestamp: '2026-06-23T03:00:00.000Z',
+  payload: {
+    rate_limits: {
+      primary:   { used_percent: 0.0, window_minutes: 299, resets_in_seconds: 17940 },
+      secondary: { used_percent: 3.0, window_minutes: 10079, resets_in_seconds: 288955 },
+    },
+  },
+};
+
+test('finds rate limits however deeply they are nested', () => {
+  assert.ok(findRateLimits(CODEX_ABSOLUTE));
+  assert.equal(findRateLimits(CODEX_ABSOLUTE).primary.used_percent, 4.0);
+});
+
+test('returns null when a record carries no rate limits', () => {
+  assert.equal(findRateLimits({ timestamp: 'x', payload: { type: 'message' } }), null);
+  assert.equal(findRateLimits(null), null);
+});
+
+test('reads an absolute unix reset timestamp', () => {
+  assert.equal(
+    resolveResetIso({ resets_at: 1764106846 }, '2025-11-25T17:10:52.808Z'),
+    new Date(1764106846 * 1000).toISOString(),
+  );
+});
+
+test('turns a countdown into an absolute reset using the record timestamp', () => {
+  assert.equal(
+    resolveResetIso({ resets_in_seconds: 3600 }, '2026-06-23T03:00:00.000Z'),
+    '2026-06-23T04:00:00.000Z',
+  );
+});
+
+test('returns null when a bucket has no reset information at all', () => {
+  assert.equal(resolveResetIso({ used_percent: 5 }, '2026-06-23T03:00:00.000Z'), null);
+  assert.equal(resolveResetIso({ resets_in_seconds: 60 }, undefined), null);
+});
+
+test('maps primary to the 5h window and secondary to the weekly one', () => {
+  const entries = normalizeRateLimits(CODEX_ABSOLUTE.payload.rate_limits, CODEX_ABSOLUTE.timestamp);
+  assert.deepEqual(entries.map(e => e.window), ['5h', 'weekly']);
+  assert.equal(entries[0].usedPct, 4);
+  assert.equal(entries[1].usedPct, 7);
+});
+
+test('ignores the credits bucket, which has no percentage', () => {
+  const entries = normalizeRateLimits(CODEX_ABSOLUTE.payload.rate_limits, CODEX_ABSOLUTE.timestamp);
+  assert.equal(entries.length, 2);
+});
+
+test('reads the newest snapshot in a transcript', () => {
+  const text = [
+    JSON.stringify({ timestamp: 'x', payload: { rate_limits: { primary: { used_percent: 99, resets_at: 1 } } } }),
+    JSON.stringify(CODEX_ABSOLUTE),
+  ].join('\n');
+  assert.equal(parseTranscript(text)[0].usedPct, 4);
+});
+
+test('fills each window from the newest record that reports it', () => {
+  // Only the older record carries the weekly window.
+  const text = [
+    JSON.stringify(CODEX_RELATIVE),
+    JSON.stringify({ timestamp: '2026-07-23T03:00:00.000Z', payload: { rate_limits: { primary: { used_percent: 32, resets_at: 1785000000 } } } }),
+  ].join('\n');
+  const entries = parseTranscript(text);
+  assert.deepEqual(entries.map(e => e.window), ['5h', 'weekly']);
+  assert.equal(entries[0].usedPct, 32);
+  assert.equal(entries[1].usedPct, 3);
+});
+
+test('skips transcript lines that are not parseable json', () => {
+  const text = ['not json at all rate_limits', '', JSON.stringify(CODEX_ABSOLUTE)].join('\n');
+  assert.equal(parseTranscript(text).length, 2);
+});
+
+test('returns an empty list for a transcript with no snapshots', () => {
+  assert.deepEqual(parseTranscript(''), []);
+  assert.deepEqual(parseTranscript('{"timestamp":"x","payload":{"type":"message"}}'), []);
+});
+
+test('looks a window up by name', () => {
+  const entries = parseTranscript(JSON.stringify(CODEX_ABSOLUTE));
+  assert.equal(windowOf(entries, 'weekly').usedPct, 7);
+  assert.equal(windowOf(entries, '30d'), null);
 });
 
 // ── formatTimeUntil ───────────────────────────────────────────────────────

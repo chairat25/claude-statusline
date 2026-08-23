@@ -3,13 +3,13 @@
 Claude Code usage tracker — แสดง usage, reset time, และ cat animation ใน statusline และ terminal
 
 ```
-✦ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  (=^.^=)ﾉ
-
-⏱ Current | ▆▆▆░░░░░░░  28%  | Resets in 3 hr 57 min
-📅 Weekly  | ▆░░░░░░░░░   9%  | Resets in 71 hr 47 min
+✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  (=^.^=)ﾉ
+   CLAUDE              │ ANTIGRAVITY                         │ CODEX
+5h ━━────  28% ⟳ 3h57m │ Gem ━───── 12% · C+GPT ━━━━━─  87%  │ ──────   4% ⟳ 4h12m
+wk ──────   9% ⟳ 2d23h │ Gem ━━──── 28% · C+GPT ──────   4%  │ ━───── 11% ⟳ 3d8h
 ```
 
-ข้อมูลดึงจาก Anthropic API จริง (`api.anthropic.com/api/oauth/usage`) — ตรงกับที่เห็นบน claude.ai
+รวม quota ของ Claude Code, Antigravity และ Codex ไว้ในที่เดียว — column ละ provider
 
 ---
 
@@ -165,40 +165,34 @@ claude-usage daemon stop     # หยุด daemon
 หลังติดตั้ง `install.mjs` แล้ว statusline จะแสดงอัตโนมัติใน Claude Code:
 
 ```
-✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  ⏱ ━━────  28% ⟳ 3h57m  📅 ──────   9% ⟳ 2d23h  (=^.^=)ﾉ
+✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  (=^.^=)ﾉ
+   CLAUDE              │ ANTIGRAVITY                         │ CODEX
+5h ━━────  28% ⟳ 3h57m │ Gem ━───── 12% · C+GPT ━━━━━─  87%  │ ──────   4% ⟳ 4h12m
+wk ──────   9% ⟳ 2d23h │ Gem ━━──── 28% · C+GPT ──────   4%  │ ━───── 11% ⟳ 3d8h
 ```
 
-ถ้าเปิด Antigravity อยู่ quota ของมันจะเพิ่มมาเป็นบรรทัดที่สอง:
+หนึ่ง column = หนึ่ง provider, หนึ่งแถว = หนึ่งช่วงเวลา (5h / weekly) column ไหนไม่มีข้อมูลจะถูกตัดออกทั้ง column ส่วนช่วงเวลาที่ provider นั้นไม่ได้รายงานจะขึ้น `—`
 
-```
-✦ Claude Sonnet 4.6  ━━────  28%  50k/200k  ⏱ ━━────  28% ⟳ 3h57m  📅 ──────   9% ⟳ 2d23h  (=^.^=)ﾉ
-▲ 5h Gem ━───── 12% ⟳ 4h59m · C+GPT ━━━━━─ 87% ⟳ 4h59m │ wk Gem ━━──── 28% ⟳ 2d7h · C+GPT ────── 4% ⟳ 6d23h
-```
-
-บรรทัดแรกคือ Claude ทั้งหมด บรรทัดที่สองคือ Antigravity ทั้งหมด
-
-ถ้า terminal แคบเกิน statusline จะค่อยๆ ลดรายละเอียดทีละขั้นแทนที่จะปล่อยให้ตกบรรทัด: ตัดเวลา reset ก่อน → เหลือ group ที่ใกล้เต็มสุด group เดียว → ตัดบรรทัด Antigravity ทิ้ง (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
+ถ้า terminal แคบเกิน statusline จะค่อยๆ ลดรายละเอียดทีละขั้นแทนที่จะปล่อยให้ตกบรรทัด: ตัดเวลา reset ของ Codex → ของ Claude → เหลือ Antigravity group ที่ใกล้เต็มสุด group เดียว (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
 
 ### Density
 
-ค่าเริ่มต้นคือ `compact` — 2 บรรทัด, bar 6 ช่องแบบเส้นบาง ถ้าชอบแบบเดิมที่โปร่งกว่า (4 บรรทัด, มี label `Current`/`Weekly`, ข้อความ `Resets in` เต็ม, bar 10 ช่อง) ตั้งค่า:
+ค่าเริ่มต้นคือ `compact` — bar 6 ช่องแบบเส้นบาง, ชื่อ group ย่อ, ไม่แสดงเวลา reset ของ Antigravity ถ้าอยากเห็นครบ (bar 10 ช่อง, ชื่อเต็ม, `Resets in` เต็ม, มีเวลา reset ของทุก column) ตั้งค่า:
 
 ```bash
 export CLAUDE_STATUSINLINE_DENSITY=full
 ```
 
 ```
-✦ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  (=^.^=)ﾉ
-
-⏱ Current | ▆▆▆░░░░░░░  28% | Resets in 3 hr 57 min  │  ▲ 5h   Claude+GPT | ▆▆▆▆▆▆▆▆▆░  87% | Resets in 2 hr 59 min
-📅 Weekly  | ▆░░░░░░░░░   9% | Resets in 2 d 23 hr    │  ▲ Week Gemini     | ▆▆▆░░░░░░░  28% | Resets in 3 d 23 hr
+✦ Claude Sonnet 4.6 | ━━━━━─────  28% | 50k/200k  (=^.^=)ﾉ
+   CLAUDE                                  │ ANTIGRAVITY                                                                    │ CODEX
+5h ━━━───────  28% | Resets in 3 hr 57 min │ Gemini ━─────────  12% | Resets in 4 hr 59 min · Claude+GPT ━━━━━━━━─  87% ... │ ─────────   4% | Resets in 4 hr 12 min
+wk ━─────────   9% | Resets in 2 d 23 hr   │ Gemini ━━━───────  28% | Resets in 2 d 7 hr    · Claude+GPT ─────────   4% ... │ ━─────────  11% | Resets in 3 d 8 hr
 ```
 
 **ขณะ Claude กำลังตอบ** (busy) — spinner หมุน + cat วิ่ง:
 ```
-⠙ Claude Sonnet 4.6  ▆▆░░░░  28%  50k/200k  ฅ(=^o^=)
-⏱ ▆▆░░░░  28% ⟳3h57m
-📅 ░░░░░░   9% ⟳2d23h
+⠙ Claude Sonnet 4.6  ━━────  28%  50k/200k  ฅ(=^o^=)
 ```
 
 ---
@@ -228,7 +222,7 @@ Windows — PowerShell:
 
 | Theme | ลักษณะ | Bar chars |
 |-------|--------|-----------|
-| `default` | warm orange, classic | `▆▆▆▆` |
+| `default` | warm orange, เส้นบาง | `━━──` |
 | `minimal` | simple green, ไม่มี border | `█░░░` |
 | `catppuccin` | Catppuccin Mocha palette | `█░░░` |
 | `tokyonight` | Tokyo Night dark palette | `█░░░` |
@@ -288,6 +282,7 @@ claude-statusinline/
 │   ├── api.mjs          ← เรียก Anthropic usage API + cache 60s
 │   ├── antigravity.mjs  ← ดึง quota จาก Antigravity language server + normalize
 │   ├── antigravity-discovery.mjs ← หา port/csrf ของ language server ที่รันอยู่
+│   ├── codex.mjs        ← อ่าน rate limit จาก session transcript ล่าสุดของ Codex
 │   ├── cache.mjs        ← file cache ใน /tmp (มี resets_at expiry check)
 │   ├── format.mjs       ← ANSI bars, time formatting
 │   ├── themes.mjs       ← theme system
@@ -353,6 +348,33 @@ POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/Retri
 
 ```bash
 export CLAUDE_STATUSINLINE_ANTIGRAVITY=off
+```
+
+---
+
+## Codex Quota
+
+Codex ไม่มี API ให้เรียก แต่มันบันทึก rate limit ที่ server ตอบกลับมาลงใน session transcript — statusline อ่านจากไฟล์ล่าสุดใน `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`
+
+```json
+"rate_limits": {
+  "primary":   { "used_percent": 4.0, "window_minutes": 300,   "resets_at": 1764106846 },
+  "secondary": { "used_percent": 7.0, "window_minutes": 10080, "resets_at": 1764557991 }
+}
+```
+
+`primary` = 5h, `secondary` = weekly รองรับทั้ง `resets_at` (unix timestamp) และ `resets_in_seconds` (นับถอยหลังจาก timestamp ของเรคคอร์ด) เพราะ Codex เปลี่ยนรูปแบบระหว่างเวอร์ชัน
+
+### ข้อจำกัด
+
+- **เป็น snapshot ไม่ใช่ข้อมูลสด** — อัปเดตเฉพาะตอนรัน Codex ถ้าไม่ได้ใช้มานาน ตัวเลขจะเก่า
+- เมื่อเลย reset time ไปแล้ว window นั้นหมุนไปรอบใหม่แล้ว statusline จะแสดง `0%` พร้อม stale marker `~` แทนที่จะนับถอยหลังต่อ
+- บาง record บันทึกแค่ `primary` — window ที่ไม่มีข้อมูลจะขึ้น `—` (ตัวอ่านจะไล่ย้อนหลังหาค่าล่าสุดของแต่ละ window แยกกัน)
+
+### ปิดการแสดงผล
+
+```bash
+export CLAUDE_STATUSINLINE_CODEX=off
 ```
 
 ---

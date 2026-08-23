@@ -55,7 +55,7 @@ const petColor = T.colors.pet ?? T.colors.text;
 
 // A pacing sprite by default; `cat` keeps the original blinking pet and `off`
 // drops the mascot entirely.
-const PET_STYLE = process.env.CLAUDE_STATUSINLINE_PET ?? 'dino';
+const PET_STYLE = process.env.CLAUDE_STATUSINLINE_PET ?? 'dino-emoji';
 
 function renderPet() {
   if (PET_STYLE === 'off') return '';

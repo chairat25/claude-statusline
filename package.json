@@ -8,11 +8,17 @@
   },
   "scripts": {
     "statusline": "node src/statusline.mjs",
-    "test": "node --test src/test.mjs"
+    "test": "node --test src/test.mjs src/line.test.mjs",
+    "styles": "node src/styles-preview.mjs"
   },
   "engines": {
     "node": ">=18"
   },
-  "keywords": ["claude", "claude-code", "statusline", "usage"],
+  "keywords": [
+    "claude",
+    "claude-code",
+    "statusline",
+    "usage"
+  ],
   "license": "MIT"
 }

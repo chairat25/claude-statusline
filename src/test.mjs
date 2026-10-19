@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { shortenGroupName, normalizeQuota, worstFor, groupsFor } from './antigravity.mjs';
 import { parseLanguageServers, parseListenPorts } from './antigravity-discovery.mjs';
 import { findRateLimits, resolveResetIso, normalizeRateLimits, parseTranscript, windowOf } from './codex.mjs';
-import { formatTimeUntil, visibleLength, buildBar, padPct } from './format.mjs';
+import { formatTimeUntil, formatDualReset, visibleLength, buildBar, padPct } from './format.mjs';
 import { loadTheme, listThemes } from './themes.mjs';
 import { runnerStep, renderRunner } from './runner.mjs';
 
@@ -332,6 +332,20 @@ test('reports a past reset time as now', () => {
 
 test('returns an empty string for a missing timestamp', () => {
   assert.equal(formatTimeUntil(null, true), '');
+});
+
+test('pairs the session and weekly resets as one tight reading', () => {
+  const five = isoIn((2 * 60 + 15) * 60_000 + 5_000);
+  const week = isoIn((4 * 24 + 3) * 3_600_000 + 5_000);
+  assert.equal(formatDualReset(five, week), '2h15m/4d3h');
+});
+
+test('marks a missing side of the reset pair with a dash', () => {
+  assert.equal(formatDualReset(null, isoIn(3 * 3_600_000 + 5_000)), '—/3h0m');
+});
+
+test('returns nothing when neither window has a reset time', () => {
+  assert.equal(formatDualReset(null, undefined), '');
 });
 
 // ── discovery parsing ─────────────────────────────────────────────────────

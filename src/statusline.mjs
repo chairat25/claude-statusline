@@ -7,6 +7,8 @@ import { buildBar, formatTokens, formatTimeUntil, padPct, ansi, visibleLength } 
 import { loadTheme } from './themes.mjs';
 import { isBusy, getFrame } from './state.mjs';
 import { renderRunner } from './runner.mjs';
+import { renderLine, hasReset, severityColor } from './line.mjs';
+import { resolveStyle, DEFAULT_STYLE } from './styles.mjs';
 
 // Claude Code closes the statusline pipe as soon as it has what it needs —
 // writing into it afterwards must not crash the process.
@@ -26,20 +28,19 @@ const themeName = process.env.CLAUDE_STATUSINLINE_THEME ?? 'default';
 const T = loadTheme(themeName);
 const R = ansi.reset;
 
-// ── Density ────────────────────────────────────────────────────────────────
-// One provider per column, one window per row. Compact narrows the bars,
-// abbreviates the Antigravity pool names and drops their reset times; `full`
-// spells everything out.
-const COMPACT = process.env.CLAUDE_STATUSINLINE_DENSITY !== 'full';
+// ── Style ──────────────────────────────────────────────────────────────────
+// CLAUDE_STATUSINLINE_STYLE picks a layout from styles.mjs. The older
+// CLAUDE_STATUSINLINE_DENSITY=full still selects the bar table it named.
+const STYLE = resolveStyle(process.env.CLAUDE_STATUSINLINE_STYLE
+  ?? (process.env.CLAUDE_STATUSINLINE_DENSITY === 'full' ? 'table' : DEFAULT_STYLE));
+// Narrowest style, used when the chosen one does not fit the terminal.
+const FALLBACK_STYLE = resolveStyle('tiny');
 
-const BAR_WIDTH  = COMPACT ? Math.min(T.bar.width, 6) : T.bar.width;
-const TIME_STYLE = COMPACT ? 'tight' : 'verbose';
-const SEP        = COMPACT ? '  ' : ` ${T.colors.sep}|${R} `;
-// Inside a single reading — a bar and its percentage, a percentage and its
-// reset time — compact uses one space so the eye groups them together.
-const TIGHT      = COMPACT ? ' ' : SEP;
-const COL_SEP    = ` ${T.colors.sep}${T.icons.agSep ?? '│'}${R} `;
-const GROUP_SEP  = ` ${T.colors.sep}${T.icons.groupSep ?? '·'}${R} `;
+// The bar table below is the only layout that uses these.
+const BAR_WIDTH = T.bar.width;
+const SEP       = ` ${T.colors.sep}|${R} `;
+const COL_SEP   = ` ${T.colors.sep}${T.icons.agSep ?? '│'}${R} `;
+const GROUP_SEP = ` ${T.colors.sep}${T.icons.groupSep ?? '·'}${R} `;
 
 // Only trim when the terminal width is actually known — guessing produces
 // worse output than a line that wraps.
@@ -53,9 +54,9 @@ const petSpeedMs = busy ? anim.busySpeedMs : anim.idleSpeedMs;
 const spinner = busy ? getFrame(anim.spinner, anim.spinSpeedMs) : T.icons.model;
 const petColor = T.colors.pet ?? T.colors.text;
 
-// A pacing sprite by default. The emoji cannot be mirrored by a terminal, so
-// it paces without turning; the `dino` ASCII sprite is the one that flips.
-const PET_STYLE = process.env.CLAUDE_STATUSINLINE_PET ?? 'dino-emoji';
+// Off by default to keep the line plain — set CLAUDE_STATUSINLINE_PET to
+// 'dino-emoji' or 'dino' to bring the pacing sprite back.
+const PET_STYLE = process.env.CLAUDE_STATUSINLINE_PET ?? 'off';
 
 function renderPet() {
   if (PET_STYLE === 'off') return '';
@@ -74,32 +75,15 @@ function renderPet() {
 
 // ── Shared pieces ──────────────────────────────────────────────────────────
 
-function barColorFor(pct) {
-  if (pct >= T.critThreshold) return T.colors.barCrit;
-  if (pct >= T.warnThreshold) return T.colors.barWarn;
-  return T.colors.barOk;
-}
-
 function bar(pct) {
-  return buildBar(pct, BAR_WIDTH, T.bar.fill, T.bar.empty, barColorFor(pct), T.colors.barEmpty);
+  return buildBar(pct, BAR_WIDTH, T.bar.fill, T.bar.empty, severityColor(T, pct), T.colors.barEmpty);
 }
 
-function hasReset(resetIso) {
-  return Boolean(resetIso) && new Date(resetIso).getTime() < Date.now();
-}
-
-// "Resets in 4 hr 53 min" when roomy, "⟳ 4h53m" when compact.
 function resetText(resetIso, didReset) {
-  if (didReset) {
-    return COMPACT
-      ? `${TIGHT}${T.colors.barOk}${T.icons.resets ?? '⟳'} now${R}`
-      : `${TIGHT}${T.colors.barOk}↻ Reset${R}`;
-  }
-  const until = resetIso ? formatTimeUntil(resetIso, TIME_STYLE) : '';
+  if (didReset) return `${SEP}${T.colors.barOk}↻ Reset${R}`;
+  const until = resetIso ? formatTimeUntil(resetIso, 'verbose') : '';
   if (!until) return '';
-  return COMPACT
-    ? `${TIGHT}${T.colors.dim}${T.icons.resets ?? '⟳'}${R} ${T.colors.text}${until}${R}`
-    : `${TIGHT}${T.colors.dim}Resets in${R} ${T.colors.text}${until}${R}`;
+  return `${SEP}${T.colors.dim}Resets in${R} ${T.colors.text}${until}${R}`;
 }
 
 // One reading: a bar, its percentage, and optionally when it resets. A reset
@@ -224,37 +208,6 @@ function renderTable(columns) {
   return [header, ...rows];
 }
 
-// Same table without a header row: each column names itself on the first row
-// and indents past that name on the second. One line shorter, and the column
-// headings still sit directly above what they label.
-function renderTableInline(columns) {
-  if (columns.length === 0) return [];
-
-  const rowLabels = [T.labels.rowSession ?? '5h', T.labels.rowWeekly ?? 'wk'];
-  const labelWidth = Math.max(...rowLabels.map(l => l.length));
-  const missing = `${T.colors.dim}${T.icons.missing ?? '—'}${R}`;
-
-  const cells = columns.map(col => {
-    const gutter = ' '.repeat(col.header.length + 1);
-    return [
-      `${T.colors.dim}${col.header}${R} ${col.rows[0] || missing}`,
-      `${gutter}${col.rows[1] || missing}`,
-    ];
-  });
-
-  const widths = cells.map(([first, second]) =>
-    Math.max(visibleLength(first), visibleLength(second)));
-
-  return rowLabels.map((label, r) =>
-    `${T.colors.dim}${label.padEnd(labelWidth)}${R} `
-    + cells
-      .map(([first, second], i) => {
-        const cell = r === 0 ? first : second;
-        return i === cells.length - 1 ? cell : pad(cell, widths[i]);
-      })
-      .join(COL_SEP));
-}
-
 // ── Model line ─────────────────────────────────────────────────────────────
 
 function renderModelLine() {
@@ -266,40 +219,81 @@ function renderModelLine() {
   const current = inp + cc + cr;
   const pct = size > 0 ? (current / size) * 100 : 0;
 
-  return `${T.colors.dim}${spinner}${R} ${T.colors.text}${model}${R}${SEP}`
+  const effort = ctx?.effort?.level;
+  const effortStr = effort ? ` ${T.colors.dim}·${R} ${T.colors.text}${effort}${R}` : '';
+
+  return `${T.colors.dim}${spinner}${R} ${T.colors.text}${model}${R}${effortStr}${SEP}`
     + `${bar(pct)} ${T.colors.text}${padPct(pct)}%${R}${SEP}`
     + `${T.colors.text}${formatTokens(current)}/${formatTokens(size)}${R}`
     + renderPet();
 }
 
-// ── Assemble ───────────────────────────────────────────────────────────────
-// Walk candidate tables from richest to plainest and take the first that
-// fits. With no known width the first one always wins.
+// ── Single line ────────────────────────────────────────────────────────────
 
-const variants = COMPACT
-  ? [
-      { claudeReset: true,  agReset: false, codexReset: true,  abbreviate: true },
-      { claudeReset: true,  agReset: false, codexReset: false, abbreviate: true },
-      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true },
-      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true, agWorstOnly: true },
-    ]
-  : [
-      { claudeReset: true,  agReset: true,  codexReset: true,  abbreviate: false },
-      { claudeReset: true,  agReset: false, codexReset: true,  abbreviate: false },
-      { claudeReset: true,  agReset: false, codexReset: false, abbreviate: true },
-      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true },
-      { claudeReset: false, agReset: false, codexReset: false, abbreviate: true, agWorstOnly: true },
-    ];
+function asReading(entry) {
+  return entry ? { pct: entry.usedPct, resetIso: entry.resetIso } : null;
+}
 
-// Compact drops the header row to save a line; full keeps it.
-const layoutTable = COMPACT ? renderTableInline : renderTable;
+function antigravityGroups() {
+  const five = groupsFor(agEntries, '5h');
+  const week = groupsFor(agEntries, 'weekly');
+  const names = [...new Set([...five, ...week].map(e => e.group))];
+  return names.map(group => ({
+    group,
+    five: asReading(five.find(e => e.group === group)),
+    week: asReading(week.find(e => e.group === group)),
+  }));
+}
 
-let table = [];
-for (const variant of variants) {
-  table = layoutTable(buildColumns(variant));
-  if (!COLUMNS || table.every(l => visibleLength(l) <= COLUMNS)) break;
+function lineData() {
+  const usage = ctx?.context_window?.current_usage;
+  return {
+    model: ctx?.model?.display_name ?? 'Claude',
+    effort: ctx?.effort?.level,
+    spinner: busy ? spinner : undefined,
+    tokens: {
+      current: (usage?.input_tokens ?? 0) + (usage?.cache_creation_input_tokens ?? 0)
+        + (usage?.cache_read_input_tokens ?? 0),
+      size: ctx?.context_window?.context_window_size ?? 200000,
+    },
+    claude: { five: claudeFive, week: claudeWeekly, stale: rateStale },
+    antigravity: antigravityGroups(),
+    codex: {
+      five: asReading(windowOf(codexEntries, '5h')),
+      week: asReading(windowOf(codexEntries, 'weekly')),
+    },
+  };
+}
+
+// Only fall back when the terminal width is actually known.
+function renderSingleLine() {
+  const data = lineData();
+  const line = renderLine(data, STYLE, T) + renderPet();
+  if (!COLUMNS || visibleLength(line) <= COLUMNS) return [line];
+  return [renderLine(data, FALLBACK_STYLE, T) + renderPet()];
+}
+
+// ── Bar table ──────────────────────────────────────────────────────────────
+// Walks the table variants from most detail to least and takes the first
+// one that fits — with no known width the first one wins.
+
+function renderBarTable() {
+  const variants = [
+    { claudeReset: true,  agReset: true,  codexReset: true,  abbreviate: false },
+    { claudeReset: true,  agReset: false, codexReset: true,  abbreviate: false },
+    { claudeReset: true,  agReset: false, codexReset: false, abbreviate: true },
+    { claudeReset: false, agReset: false, codexReset: false, abbreviate: true },
+    { claudeReset: false, agReset: false, codexReset: false, abbreviate: true, agWorstOnly: true },
+  ];
+
+  let table = [];
+  for (const variant of variants) {
+    table = renderTable(buildColumns(variant));
+    if (!COLUMNS || table.every(l => visibleLength(l) <= COLUMNS)) break;
+  }
+  return [renderModelLine(), ...table];
 }
 
 try {
-  process.stdout.write([renderModelLine(), ...table].join('\n'));
+  process.stdout.write((STYLE.table ? renderBarTable() : renderSingleLine()).join('\n'));
 } catch {}

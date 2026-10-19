@@ -7,6 +7,7 @@ export const ansi = {
   dim: `${ESC}2m`,
   bold: `${ESC}1m`,
   rgb: (r, g, b) => `${ESC}38;2;${r};${g};${b}m`,
+  bg: (r, g, b) => `${ESC}48;2;${r};${g};${b}m`,
 };
 
 export function buildBar(pct, width, fillChar = '▆', emptyChar = '▆', fillColor = '', emptyColor = '') {
@@ -64,6 +65,14 @@ export function formatTimeUntil(isoStr, style = 'short') {
   } catch {
     return '';
   }
+}
+
+// "2h15m/4d3h" — when the session and weekly windows reset, in the same
+// order as the "5h%/wk%" reading they sit beside.
+export function formatDualReset(fiveIso, weekIso) {
+  if (!fiveIso && !weekIso) return '';
+  const side = iso => formatTimeUntil(iso, 'tight') || '—';
+  return `${side(fiveIso)}/${side(weekIso)}`;
 }
 
 export function padPct(n) {

@@ -40,11 +40,23 @@ const DEFAULT_ICONS = {
   model:       '✦',   // before model name
   session:     '⏱',  // before Current
   weekly:      '📅',  // before Weekly
-  antigravity: '▲',   // before the Antigravity segment
+  antigravity: '✦',   // before the Antigravity segment
   agSep:       '│',   // between the Claude and Antigravity segments
   resets:      '⟳',   // compact stand-in for "Resets in"
   groupSep:    '·',   // between two Antigravity model groups
   missing:     '—',   // a window a provider did not report
+  // Single-line styles: one glyph per segment, all single-cell so the line
+  // keeps its width in fonts without Nerd Font patches.
+  dot:         '●',   // idle stand-in for the spinner, before the model
+  effort:      '≣',   // before the reasoning effort level
+  tokens:      '▤',   // before used/total context tokens
+  context:     '◔',   // before the context-used percentage
+  claude:      '✻',   // before the Claude usage reading
+  time:        '◷',   // before the Claude reset countdown
+  codex:       '▣',   // before the Codex reading
+  agGroup:     '◇',   // an Antigravity pool without its own glyph
+  agGroupIcons: { Gem: '◆', 'C+GPT': '‹›' },
+  accentBar:   '▌',   // left edge of the accent style
 };
 
 const DEFAULT_LABELS = {
@@ -71,14 +83,44 @@ const themes = {
     // fraction of the visual weight.
     bar: { width: 10, fill: '━', empty: '─' },
     colors: {
-      text: ansi.rgb(220, 220, 220),
-      dim: ansi.dim,
-      sep: ansi.dim,
-      barOk: ansi.rgb(221, 129, 97),
-      barEmpty: ansi.rgb(80, 60, 50),
-      barWarn: ansi.rgb(240, 180, 60),
-      barCrit: ansi.rgb(220, 60, 60),
-      pet: ansi.rgb(255, 200, 100),
+      // Muted on purpose: readable at a glance without pulling the eye
+      // away from the conversation.
+      text: ansi.rgb(150, 150, 150),
+      dim: ansi.rgb(95, 95, 95),
+      sep: ansi.rgb(95, 95, 95),
+      barOk: ansi.rgb(165, 105, 85),
+      barEmpty: ansi.rgb(60, 48, 42),
+      barWarn: ansi.rgb(200, 155, 70),
+      barCrit: ansi.rgb(200, 70, 70),
+      pet: ansi.rgb(190, 150, 80),
+      live: ansi.rgb(120, 200, 120),   // idle model dot, accent edge
+      pill: ansi.bg(48, 52, 62),       // background behind a reading
+      accentBg: ansi.bg(68, 54, 120),  // background of the accent highlight
+      // The single-line styles sit next to the prompt, so they run brighter
+      // than the bar table: labels near white, percentages saturated.
+      label: ansi.rgb(215, 215, 215),
+      pctOk: ansi.rgb(235, 155, 105),
+      pctWarn: ansi.rgb(245, 200, 80),
+      pctCrit: ansi.rgb(245, 90, 90),
+      // Reasoning effort, cool to hot — the harder Claude thinks, the redder.
+      effort: {
+        low: ansi.rgb(110, 200, 130),
+        medium: ansi.rgb(225, 205, 90),
+        high: ansi.rgb(240, 150, 70),
+        xhigh: ansi.rgb(240, 100, 70),
+        max: ansi.rgb(235, 60, 70),
+      },
+      // One hue per segment glyph so each reading is found by color first.
+      icons: {
+        tokens: ansi.rgb(120, 170, 235),
+        context: ansi.rgb(120, 170, 235),
+        claude: ansi.rgb(217, 119, 87),
+        time: ansi.rgb(175, 155, 230),
+        antigravity: ansi.rgb(100, 155, 245),
+        Gem: ansi.rgb(185, 130, 245),
+        'C+GPT': ansi.rgb(90, 200, 205),
+        codex: ansi.rgb(225, 225, 225),
+      },
     },
     labels: DEFAULT_LABELS,
     icons: DEFAULT_ICONS,
@@ -158,9 +200,13 @@ const themes = {
     colors: {
       text: '', dim: '', sep: '',
       barOk: '', barEmpty: '', barWarn: '', barCrit: '', pet: '',
+      live: '', pill: '', accentBg: '',
+      label: '', pctOk: '', pctWarn: '', pctCrit: '', effort: {}, icons: {},
     },
     labels: { session: '5h', weekly: '7d', agSession: '5h', agWeekly: 'wk' },
-    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|', resets: '>', groupSep: '+', missing: '-' },
+    icons: { model: '*', session: '~', weekly: '#', antigravity: '^', agSep: '|', resets: '>', groupSep: '+', missing: '-',
+      dot: '*', effort: '', tokens: '', context: '', claude: '', time: '>', codex: '',
+      agGroup: '', agGroupIcons: {}, accentBar: '|' },
     animation: DEFAULT_ANIM,
     staleIndicator: '~',
     warnThreshold: 80,

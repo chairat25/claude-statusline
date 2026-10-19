@@ -3,12 +3,10 @@
 Claude Code usage tracker — แสดง usage, reset time, และ cat animation ใน statusline และ terminal
 
 ```
-✦ Claude Sonnet 4.6  ━━────  28%  50k/200k   🦖
-5h CLAUDE ━━────  28% ⟳ 3h57m │ ANTIGRAVITY Gem ━───── 12% · C+GPT ━━━━━─ 87% │ CODEX ──────  4% ⟳ 4h12m
-wk        ──────   9% ⟳ 2d23h │             Gem ━━──── 28% · C+GPT ──────  4% │       ━───── 11% ⟳ 3d8h
+● Opus 5.5 │ ≣ high │ ▤ 79k/1.0m │ ◔ 8% │ ✻ Claude  52/14%  │ ◷ 4h13m/23h43m │ ✦ Antigravity  ◆ Gem  0/8%  · ‹› C+GPT  0/0%  │ ▣ Codex  3/—%
 ```
 
-รวม quota ของ Claude Code, Antigravity และ Codex ไว้ในที่เดียว — column ละ provider
+รวม quota ของ Claude Code, Antigravity และ Codex ไว้ในที่เดียว — บรรทัดเดียว เลือก style ได้
 
 ---
 
@@ -161,37 +159,68 @@ claude-usage daemon stop     # หยุด daemon
 
 ## Claude Code Statusline
 
-หลังติดตั้ง `install.mjs` แล้ว statusline จะแสดงอัตโนมัติใน Claude Code:
+หลังติดตั้ง `install.mjs` แล้ว statusline จะแสดงอัตโนมัติใน Claude Code เป็นบรรทัดเดียว (style `main`):
 
 ```
-✦ Claude Sonnet 4.6  ━━────  28%  50k/200k   🦖
-5h CLAUDE ━━────  28% ⟳ 3h57m │ ANTIGRAVITY Gem ━───── 12% · C+GPT ━━━━━─ 87% │ CODEX ──────  4% ⟳ 4h12m
-wk        ──────   9% ⟳ 2d23h │             Gem ━━──── 28% · C+GPT ──────  4% │       ━───── 11% ⟳ 3d8h
+● Opus 5.5 │ ≣ high │ ▤ 79k/1.0m │ ◔ 8% │ ✻ Claude  52/14%  │ ◷ 4h13m/23h43m │ ✦ Antigravity  ◆ Gem  0/8%  · ‹› C+GPT  0/0%  │ ▣ Codex  3/—%
 ```
 
-หนึ่ง column = หนึ่ง provider, หนึ่งแถว = หนึ่งช่วงเวลา (5h / weekly) ชื่อ provider คร่อมสองแถว — เขียนไว้แถวบน เว้นว่างแถวล่าง column ไหนไม่มีข้อมูลจะถูกตัดออกทั้ง column ส่วนช่วงเวลาที่ provider นั้นไม่ได้รายงานจะขึ้น `—`
+| ส่วน | ความหมาย |
+|------|----------|
+| `● Opus 5.5` | model ที่ใช้ (จุดเขียว → spinner ตอน Claude กำลังตอบ) |
+| `≣ high` | reasoning effort |
+| `▤ 79k/1.0m` | context token ที่ใช้ / ทั้งหมด |
+| `◔ 8%` | context ที่ใช้ไปเป็น % |
+| `✻ Claude 52/14%` | usage session (5h) / weekly |
+| `◷ 4h13m/23h43m` | อีกนานแค่ไหน session / weekly จะ reset |
+| `◆ Gem 0/8%` `‹› C+GPT 0/0%` | Antigravity pool แต่ละกลุ่ม 5h / weekly |
+| `▣ Codex 3/—%` | Codex 5h / weekly (`~` = snapshot เก่าที่ reset ไปแล้ว, `—` = ไม่มีข้อมูล) |
 
-ถ้า terminal แคบเกิน statusline จะค่อยๆ ลดรายละเอียดทีละขั้นแทนที่จะปล่อยให้ตกบรรทัด: ตัดเวลา reset ของ Codex → ของ Claude → เหลือ Antigravity group ที่ใกล้เต็มสุด group เดียว (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
+ตัวเลข % เปลี่ยนสีตาม threshold ของ theme (warn 80, crit 95) — icon ทุกตัวเป็น Unicode ช่องเดียว ไม่ต้องลง Nerd Font
 
-### Density
+### Style
 
-ค่าเริ่มต้นคือ `compact` — 3 บรรทัด, bar 6 ช่องแบบเส้นบาง, ชื่อ group ย่อ, ไม่แสดงเวลา reset ของ Antigravity ถ้าอยากเห็นครบ (4 บรรทัด แยกแถวหัวคอลัมน์, bar 10 ช่อง, ชื่อเต็ม, `Resets in` เต็ม, มีเวลา reset ของทุก column) ตั้งค่า:
+เลือก layout ได้ด้วย `CLAUDE_STATUSINLINE_STYLE` (ค่าเริ่มต้น `main`, ชื่อผิดจะกลับไปใช้ `main`):
+
+| Style | ลักษณะ |
+|-------|--------|
+| `main` | แนะนำ — icon, เส้นคั่น `│`, pill พื้นหลังหลังตัวเลขทุกชุด |
+| `minimal` | สะอาดสุด — icon กับช่องว่าง ไม่มีเส้นคั่น ไม่มี pill |
+| `compact` | ข้อมูลเท่าเดิมในที่น้อยลง — icon ทำหน้าที่คั่นเอง, ตัดหัว "Antigravity", pill เฉพาะ Claude |
+| `accent` | ไฮไลต์ Claude บนแถบสีม่วง + ขีดเขียว `▌` ซ้ายสุด |
+| `tiny` | text ล้วน ไม่มี icon คั่นด้วย `|` — แคบที่สุด |
+| `table` | layout เก่า: บรรทัด model + ตาราง bar แยกแถว 5h / wk |
+
+ดูตัวอย่างทุก style พร้อมกัน:
 
 ```bash
-export CLAUDE_STATUSINLINE_DENSITY=full
+npm run styles
 ```
 
+ตั้งค่าใน `~/.claude/settings.json`:
+
+```json
+"env": { "CLAUDE_STATUSINLINE_STYLE": "accent" }
 ```
-✦ Claude Sonnet 4.6 | ━━━━━─────  28% | 50k/200k  (=^.^=)ﾉ
+
+หรือใส่หน้า command ของ statusline ตรงๆ: `"command": "CLAUDE_STATUSINLINE_STYLE=tiny node \"/path/to/src/statusline.mjs\""`
+
+ถ้ารู้ความกว้าง terminal (`COLUMNS`) แล้วบรรทัดยาวเกิน จะสลับไปใช้ `tiny` ให้อัตโนมัติ
+
+> `CLAUDE_STATUSINLINE_DENSITY=full` แบบเดิมยังใช้ได้ — เท่ากับเลือก style `table`
+
+### Table style
+
+```
+✦ Claude Sonnet 4.6 | ━━━━━─────  28% | 50k/200k
    CLAUDE                                  │ ANTIGRAVITY                                                                    │ CODEX
 5h ━━━───────  28% | Resets in 3 hr 57 min │ Gemini ━─────────  12% | Resets in 4 hr 59 min · Claude+GPT ━━━━━━━━─  87% ... │ ─────────   4% | Resets in 4 hr 12 min
 wk ━─────────   9% | Resets in 2 d 23 hr   │ Gemini ━━━───────  28% | Resets in 2 d 7 hr    · Claude+GPT ─────────   4% ... │ ━─────────  11% | Resets in 3 d 8 hr
 ```
 
-**ขณะ Claude กำลังตอบ** (busy) — spinner หมุน + ไดโนเสาร์วิ่งเร็วขึ้น:
-```
-⠙ Claude Sonnet 4.6  ━━────  28%  50k/200k    🦖
-```
+หนึ่ง column = หนึ่ง provider, หนึ่งแถว = หนึ่งช่วงเวลา (5h / weekly) column ไหนไม่มีข้อมูลจะถูกตัดออกทั้ง column ส่วนช่วงเวลาที่ provider นั้นไม่ได้รายงานจะขึ้น `—`
+
+ถ้า terminal แคบเกิน จะค่อยๆ ลดรายละเอียดทีละขั้น: ตัดเวลา reset ของ Codex → ของ Claude → เหลือ Antigravity group ที่ใกล้เต็มสุด group เดียว (ทำงานเมื่อตั้ง `COLUMNS` ไว้เท่านั้น)
 
 ### Mascot
 
@@ -303,6 +332,9 @@ claude-statusinline/
 ├── claude-usage.cmd     ← launcher สำหรับ CMD
 ├── src/
 │   ├── statusline.mjs   ← Claude Code statusline (stdin → output)
+│   ├── line.mjs         ← single-line renderer (pure, ทดสอบได้)
+│   ├── styles.mjs       ← style presets (main, minimal, compact, accent, tiny, table)
+│   ├── styles-preview.mjs ← `npm run styles`
 │   ├── cli.mjs          ← terminal dashboard + watch mode + daemon commands
 │   ├── daemon.mjs       ← background polling daemon (poll ทุก 30 วิ)
 │   ├── auth.mjs         ← อ่าน OAuth token (Keychain / file)

@@ -1,15 +1,41 @@
 # claude-statusinline
 
-Claude Code usage tracker — แสดง usage, reset time, และ cat animation ใน statusline และ terminal
+Claude Code usage tracker — แสดง usage และ reset time ใน statusline และ terminal
 
 ```
-✦ Claude Sonnet 4.6 | ▆▆▆░░░░░░░  28% | 50k/200k  (=^.^=)ﾉ
-
-⏱ Current | ▆▆▆░░░░░░░  28%  | Resets in 3 hr 57 min
-📅 Weekly  | ▆░░░░░░░░░   9%  | Resets in 71 hr 47 min
+✦ Opus 5.5 | ctx ▆▆▆▆▆▆ 14% ✓ 137k/1.0m | 5h ▆▆▆▆▆▆ 0% ✓ | 7d ▆▆▆▆▆▆ 25% ✓ ↻ 6d0h
 ```
 
 ข้อมูลดึงจาก Anthropic API จริง (`api.anthropic.com/api/oauth/usage`) — ตรงกับที่เห็นบน claude.ai
+
+---
+
+## 🎨 Styles & Branches
+
+แต่ละ style อยู่คนละ branch — เลือก branch ที่ต้องการ แล้วรัน `node install.mjs`
+
+> 📍 **branch นี้: `style/status-meter`** (เหมือนกับ `main`)
+
+| Style | Branch | จุดเด่น |
+|---|---|---|
+| **Status meter** 📍 | [`style/status-meter`](https://github.com/chairat25/claude-statusline/tree/style/status-meter) · `main` | บรรทัดเดียว ctx / 5h / 7d · สีหลอดไล่จากเขียวไปแดงตาม % · ไอคอน `✓ ▲ ✗` + ป้าย `warn/high/crit` |
+| **Multi-provider styles** | [`feat/statusline-styles`](https://github.com/chairat25/claude-statusline/tree/feat/statusline-styles) | รวม quota Claude + Antigravity + Codex · เลือก style ได้ · มาสคอตไดโนเสาร์ |
+
+**Status meter** — `style/status-meter`
+```
+✦ Opus 5.5 | ctx ▆▆▆▆▆▆ 14% ✓ 137k/1.0m | 5h ▆▆▆▆▆▆ 93% ✗ crit ↻ 1h07m | 7d ▆▆▆▆▆▆ 25% ✓ ↻ 6d0h
+```
+
+**Multi-provider styles** — `feat/statusline-styles`
+```
+● Opus 5.5 │ ≣ high │ ▤ 79k/1.0m │ ◔ 8% │ ✻ Claude  52/14%  │ ◷ 4h13m/23h43m │ ✦ Antigravity  ◆ Gem  0/8%  · ‹› C+GPT  0/0%  │ ▣ Codex  3/—%
+```
+
+**สลับ style:** statusline รันจากโฟลเดอร์โปรเจกต์โดยตรง แค่สลับ branch ก็เปลี่ยนทันที
+```bash
+git checkout style/status-meter        # หรือ feat/statusline-styles
+```
+ถ้าต้องการ 3 บรรทัดแบบเดิม (เฉพาะ status meter): ตั้ง env `CLAUDE_STATUSINLINE_LAYOUT=multi`
 
 ---
 

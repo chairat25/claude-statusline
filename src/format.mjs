@@ -11,7 +11,8 @@ export const ansi = {
 
 export function buildBar(pct, width, fillChar = '▆', emptyChar = '▆', fillColor = '', emptyColor = '') {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-  const filled = Math.round((clamped / 100) * width);
+  let filled = Math.round((clamped / 100) * width);
+  if (clamped > 0 && filled === 0) filled = 1; // any usage shows at least one cell
   const empty = width - filled;
   const reset = (fillColor || emptyColor) ? R : '';
   return `${fillColor}${fillChar.repeat(filled)}${emptyColor}${emptyChar.repeat(empty)}${reset}`;

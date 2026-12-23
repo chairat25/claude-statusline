@@ -39,6 +39,20 @@ const themes = {
       pet: ansi.rgb(255, 200, 100),
     },
     labels: { session: 'Current', weekly: 'Weekly ' },
+    // Status scale (dataviz skill, dark-surface palette — all >= 3:1 on dark).
+    // One solid color per bar, chosen by state; never a rainbow gradient.
+    // Color never stands alone: each state also carries an icon + label.
+    status: {
+      levels: [
+        { min: 0,  rgb: [10, 172, 35],  icon: '✓', label: 'ok'   }, // good     #0aac23
+        { min: 50, rgb: [251, 179, 21], icon: '▲', label: 'warn' }, // warning  #fbb315
+        { min: 75, rgb: [241, 138, 89], icon: '▲', label: 'high' }, // serious  #f18a59
+        { min: 90, rgb: [220, 60, 61],  icon: '✖', label: 'crit' }, // critical #dc3c3d
+      ],
+      track: [56, 56, 56],       // neutral gray #383838 — unfilled cells
+      ink:   [239, 239, 239],    // primary ink   #efefef — values
+      ink2:  [156, 156, 156],    // secondary ink #9c9c9c — labels, chrome
+    },
     icons: DEFAULT_ICONS,
     animation: DEFAULT_ANIM,
     staleIndicator: '~',

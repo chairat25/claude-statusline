@@ -10,6 +10,29 @@ Claude Code usage tracker — แสดง usage, reset time, และ cat anim
 
 ---
 
+## 🎨 Styles & Branches
+
+แต่ละ style อยู่คนละ branch — เลือก branch ที่ต้องการ แล้วรัน `node install.mjs`
+
+> 📍 **branch นี้: `feat/statusline-styles`**
+
+| Style | Branch | จุดเด่น |
+|---|---|---|
+| **Status meter** | [`style/status-meter`](https://github.com/chairat25/claude-statusline/tree/style/status-meter) · `main` | บรรทัดเดียว ctx / 5h / 7d · สีหลอดไล่จากเขียวไปแดงตาม % · ไอคอน `✓ ▲ ✗` + ป้าย `warn/high/crit` |
+| **Multi-provider styles** 📍 | [`feat/statusline-styles`](https://github.com/chairat25/claude-statusline/tree/feat/statusline-styles) | รวม quota Claude + Antigravity + Codex · เลือก style ได้ · มาสคอตไดโนเสาร์ |
+
+**Status meter** — `style/status-meter`
+```
+✦ Opus 5.5 | ctx ▆▆▆▆▆▆ 14% ✓ 137k/1.0m | 5h ▆▆▆▆▆▆ 93% ✗ crit ↻ 1h07m | 7d ▆▆▆▆▆▆ 25% ✓ ↻ 6d0h
+```
+
+**สลับ style:** statusline รันจากโฟลเดอร์โปรเจกต์โดยตรง แค่สลับ branch ก็เปลี่ยนทันที
+```bash
+git checkout feat/statusline-styles    # หรือ style/status-meter
+```
+
+---
+
 ## ความต้องการ
 
 - **Node.js 18+** — [nodejs.org](https://nodejs.org)

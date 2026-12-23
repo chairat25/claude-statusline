@@ -33,16 +33,32 @@ const rgb = (c) => ansi.rgb(...c);
 const S = T.status;
 const INK  = S ? rgb(S.ink)  : T.colors.text;
 const INK2 = S ? rgb(S.ink2) : T.colors.dim;
+// Smooth fill color for a percentage, interpolated between S.blend anchors
+function blendColor(pct) {
+  const B = S.blend;
+  if (!B) return null;
+  const p = Math.max(0, Math.min(100, pct));
+  for (let i = 1; i < B.length; i++) {
+    const [p1, c1] = B[i], [p0, c0] = B[i - 1];
+    if (p <= p1) {
+      const t = p1 > p0 ? (p - p0) / (p1 - p0) : 0;
+      return c0.map((v, k) => Math.round(v + (c1[k] - v) * t));
+    }
+  }
+  return B[B.length - 1][1];
+}
 // Returns { bar, color, label, soft, tag }
 function styled(_key, pct) {
   if (S) {
     const lv = [...S.levels].reverse().find((l) => pct >= l.min) ?? S.levels[0];
+    const fill = blendColor(pct) ?? lv.rgb;
     return {
-      bar: buildBar(pct, T.bar.width, T.bar.fill, T.bar.empty, rgb(lv.rgb), rgb(S.track)),
+      fill,
+      bar: buildBar(pct, T.bar.width, T.bar.fill, T.bar.empty, rgb(fill), rgb(S.track)),
       color: ansi.bold + INK,
       label: INK2,
       soft: INK,
-      tag: ` ${rgb(lv.rgb)}${lv.icon}${R} ${INK2}${lv.label.padEnd(4)}${R}`,
+      tag: ` ${rgb(fill)}${lv.icon}${R} ${INK2}${lv.label.padEnd(4)}${R}`,
     };
   }
   const barColor = pct >= T.critThreshold ? T.colors.barCrit
@@ -121,7 +137,7 @@ function segment(key, label, pct, extra) {
   let tag = '';
   if (S) {
     const lv = [...S.levels].reverse().find((l) => pct >= l.min) ?? S.levels[0];
-    tag = ` ${rgb(lv.rgb)}${lv.icon}${R}` + (lv === S.levels[0] ? '' : ` ${INK2}${lv.label}${R}`);
+    tag = ` ${rgb(s.fill)}${lv.icon}${R}` + (lv === S.levels[0] ? '' : ` ${INK2}${lv.label}${R}`);
   }
   return `${INK2}${label}${R} ${s.bar} ${s.color}${Math.round(pct)}%${R}${tag}${extra ? ` ${extra}` : ''}`;
 }

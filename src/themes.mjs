@@ -47,7 +47,7 @@ const themes = {
         { min: 0,  rgb: [10, 172, 35],  icon: '✓', label: 'ok'   }, // good     #0aac23
         { min: 50, rgb: [251, 179, 21], icon: '▲', label: 'warn' }, // warning  #fbb315
         { min: 75, rgb: [241, 138, 89], icon: '▲', label: 'high' }, // serious  #f18a59
-        { min: 90, rgb: [220, 60, 61],  icon: '✖', label: 'crit' }, // critical #dc3c3d
+        { min: 90, rgb: [220, 60, 61],  icon: '✗', label: 'crit' }, // critical #dc3c3d
       ],
       // Fill color blends smoothly between these anchors as usage rises
       // (still one solid color per bar). Green holds until 25% so "safe" stays green.

@@ -137,7 +137,7 @@ function segment(key, label, pct, extra) {
   let tag = '';
   if (S) {
     const lv = [...S.levels].reverse().find((l) => pct >= l.min) ?? S.levels[0];
-    tag = ` ${rgb(s.fill)}${lv.icon}${R}` + (lv === S.levels[0] ? '' : ` ${INK2}${lv.label}${R}`);
+    tag = ` ${rgb(s.fill)}${lv.icon}${R}` + (lv === S.levels[0] ? '' : ` ${ansi.bold}${rgb(s.fill)}${lv.label}${R}`);
   }
   return `${INK2}${label}${R} ${s.bar} ${s.color}${Math.round(pct)}%${R}${tag}${extra ? ` ${extra}` : ''}`;
 }

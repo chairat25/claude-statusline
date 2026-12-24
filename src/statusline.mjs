@@ -70,9 +70,23 @@ function styled(_key, pct) {
   };
 }
 
+// ── Model name + reasoning effort (short form) ────────────────────────────
+const EFFORT_SHORT = { low: 'L', medium: 'M', high: 'H', xhigh: 'XH', max: 'MAX' };
+// Same green / yellow / red as the meters; high and above are all red
+const [EFFORT_LOW, EFFORT_MED, EFFORT_HIGH] = S
+  ? [S.levels[0], S.levels[1], S.levels[S.levels.length - 1]].map((l) => ansi.bold + rgb(l.rgb))
+  : [T.colors.barOk, T.colors.barWarn, T.colors.barCrit];
+const EFFORT_COLOR = { low: EFFORT_LOW, medium: EFFORT_MED, high: EFFORT_HIGH, xhigh: EFFORT_HIGH, max: EFFORT_HIGH };
+// "Opus 5.6 · M" — the effort part is left out when Claude Code sends no level
+function modelLabel(ctx) {
+  const model = ctx?.model?.display_name ?? 'Claude';
+  const level = ctx?.effort?.level;
+  const effort = level ? ` ${INK2}·${R} ${EFFORT_COLOR[level] ?? INK}${EFFORT_SHORT[level] ?? level}${R}` : '';
+  return `${INK2}${spinner}${R} ${S ? ansi.bold + INK : T.colors.text}${model}${R}${effort}`;
+}
+
 // ── Line 1: Context window + model + pet ──────────────────────────────────
 function renderContextLine(ctx) {
-  const model = ctx?.model?.display_name ?? 'Claude';
   const size = ctx?.context_window?.context_window_size ?? 200000;
   const inp = ctx?.context_window?.current_usage?.input_tokens ?? 0;
   const cc  = ctx?.context_window?.current_usage?.cache_creation_input_tokens ?? 0;
@@ -85,8 +99,7 @@ function renderContextLine(ctx) {
   const used = formatTokens(current);
   const total = formatTokens(size);
 
-  const modelColor = S ? ansi.bold + INK : T.colors.text;
-  const modelPart = `${INK2}${spinner}${R} ${modelColor}${model}${R}`;
+  const modelPart = modelLabel(ctx);
   const ctxPart   = `${s.bar} ${s.color}${pctStr}%${R}${s.tag}${SEP}${INK}${used}${R}${INK2}/${total}${R}`;
   const petPart   = `  ${petColor}${pet}${R}`;
 
@@ -142,14 +155,13 @@ function segment(key, label, pct, extra) {
   return `${INK2}${label}${R} ${s.bar} ${s.color}${Math.round(pct)}%${R}${tag}${extra ? ` ${extra}` : ''}`;
 }
 function renderInline(ctx, usage, stale) {
-  const model = ctx?.model?.display_name ?? 'Claude';
   const size = ctx?.context_window?.context_window_size ?? 200000;
   const cu = ctx?.context_window?.current_usage ?? {};
   const current = (cu.input_tokens ?? 0) + (cu.cache_creation_input_tokens ?? 0) + (cu.cache_read_input_tokens ?? 0);
   const ctxPct = size > 0 ? (current / size) * 100 : 0;
 
   const parts = [
-    `${INK2}${spinner}${R} ${S ? ansi.bold + INK : T.colors.text}${model}${R}`,
+    modelLabel(ctx),
     segment('ctx', 'ctx', ctxPct, `${INK}${formatTokens(current)}${R}${INK2}/${formatTokens(size)}${R}`),
   ];
 
